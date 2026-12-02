@@ -1,0 +1,1 @@
+{"description":"Engineering Maths Masterclass — HNC maths practice app (L3 bridging + L4 HNC)","devDependencies":{"jsdom":"^31.0.1"},"name":"engineering-maths-hnc","scripts":{"test":"node tests/run-tests.js"},"version":"1.0.0"}
