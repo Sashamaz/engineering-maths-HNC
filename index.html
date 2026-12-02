@@ -13,11 +13,11 @@
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
 
-  <!-- Firebase SDKs (Compat version for simple vanilla script usage) -->
+  <!-- Firebase SDKs (Compat version for Google Sign-In & Cloud Sync) -->
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-
+  
   <style>
     body {
       background-color: #0f172a;
@@ -54,22 +54,26 @@
       </div>
       
       <div class="flex items-center space-x-1.5 sm:space-x-2">
+        <button onclick="App.showSpacedLearning()" class="bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative">
+          <span>🧠</span> <span class="hidden sm:inline">Spaced Learning</span>
+          <span id="spaced-due-badge" class="hidden bg-amber-500 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full">0</span>
+        </button>
         <button onclick="FormulasModule.openModal()" class="bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition">
           <span>📐</span> <span class="hidden md:inline">Formulas</span>
         </button>
         <button onclick="UnitsModule.openModal()" class="bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition">
-          <span>📏</span> <span class="hidden md:inline">Units & Prefixes</span>
+          <span>📏</span> <span class="hidden md:inline">Units</span>
         </button>
         <div class="bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700 text-xs flex items-center space-x-1">
           <span class="text-emerald-400 font-bold" id="score-display">0/0</span>
         </div>
         <div id="auth-container" class="flex items-center">
-          <button id="btn-login" onclick="StorageModule.signInWithGoogle()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition">
-            <span>G</span> <span>Sign In</span>
+          <button id="btn-login" onclick="StorageModule.signInWithGoogle()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1 transition">
+            <span>G</span> <span class="hidden sm:inline">Sign In</span>
           </button>
-          <div id="user-profile" class="hidden items-center gap-2">
+          <div id="user-profile" class="hidden flex items-center gap-1.5">
             <img id="user-avatar" src="" alt="Avatar" class="w-7 h-7 rounded-full border border-indigo-400">
-            <button onclick="StorageModule.signOutUser()" class="text-[11px] text-slate-400 hover:text-red-400 transition" title="Sign out">Log out</button>
+            <button onclick="StorageModule.signOutUser()" class="text-[11px] text-slate-400 hover:text-red-400 transition" title="Sign out">Out</button>
           </div>
         </div>
       </div>
@@ -86,12 +90,17 @@
           <div>
             <h2 class="text-xl sm:text-2xl font-extrabold text-white">Complete Curriculum Directory</h2>
             <p class="text-slate-300 text-xs sm:text-sm mt-1">
-              Structured 4-step lessons with dedicated 10-question practice sets. Progress saves automatically.
+              Structured 4-step lessons with dynamic knowledge tracking and spaced repetition.
             </p>
           </div>
-          <button id="resume-btn" onclick="App.resumeSavedTopic()" class="hidden shrink-0 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition">
-            ▶ Resume Last Lesson
-          </button>
+          <div class="flex flex-wrap gap-2 shrink-0">
+            <button onclick="App.showSpacedLearning()" class="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+              🧠 Spaced Learning
+            </button>
+            <button id="resume-btn" onclick="App.resumeSavedTopic()" class="hidden bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition">
+              ▶ Resume Last Lesson
+            </button>
+          </div>
         </div>
 
         <!-- Level Filter Tabs -->
@@ -112,9 +121,12 @@
       <div id="modules-container" class="space-y-6"></div>
     </div>
 
+    <!-- SPACED LEARNING VIEW (Rendered dynamically by app.js) -->
+    <div id="view-spaced" class="hidden space-y-6"></div>
+
     <!-- LESSON & PRACTICE VIEW -->
     <div id="view-lesson" class="hidden space-y-6">
-      <div class="bg-slate-800/90 p-3 rounded-xl border border-slate-700 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
+      <div id="lesson-top-bar" class="bg-slate-800/90 p-3 rounded-xl border border-slate-700 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
         <div class="flex items-center gap-2 flex-grow">
           <button onclick="App.showTopicList()" class="shrink-0 text-slate-300 hover:text-white bg-slate-900 px-3 py-2 rounded-lg border border-slate-700 text-xs font-semibold">
             ← Modules
@@ -140,13 +152,16 @@
       <!-- PRACTICE CONTENT CONTAINER -->
       <div id="practice-content" class="hidden space-y-6">
         <div class="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5">
-          <!-- Quiz Progress Header -->
-          <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-700 pb-3">
-            <div class="flex items-center gap-2">
-              <span id="quiz-level-badge" class="text-[10px] px-2 py-0.5 rounded font-bold uppercase"></span>
-              <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider" id="quiz-step-indicator">Question 1 of 10</span>
+          <!-- Quiz Progress & Live Mastery Header -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-700 pb-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span id="quiz-level-badge" class="text-[10px] px-2 py-0.5 rounded font-bold uppercase"></span>
+                <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider" id="quiz-step-indicator">Question 1 of 10</span>
+              </div>
+              <div class="text-xs text-slate-300 font-medium" id="quiz-topic-title"></div>
             </div>
-            <span class="text-xs text-slate-400 font-medium" id="quiz-topic-title"></span>
+            <div id="quiz-live-mastery" class="w-full sm:w-48 bg-slate-900/90 px-3 py-2 rounded-lg border border-slate-700/80 shrink-0"></div>
           </div>
 
           <!-- Unit Conversion Banner (Step 0 Helper) -->
@@ -203,11 +218,11 @@
   <div id="unit-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden"></div>
 
   <!-- MODULAR JAVASCRIPT MODULES -->
-  <script src="storage.js"></script>
-  <script src="units.js"></script>
-  <script src="formula.js"></script>
-  <script src="scratchpad.js?v=6"></script>
-  <script src="curriculum.js"></script>
-  <script src="app.js"></script>
+  <script src="storage.js?v=7"></script>
+  <script src="units.js?v=7"></script>
+  <script src="formula.js?v=7"></script>
+  <script src="scratchpad.js?v=7"></script>
+  <script src="curriculum.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
