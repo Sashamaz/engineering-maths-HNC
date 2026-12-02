@@ -164,11 +164,8 @@ const App = (function () {
     return MODULE_PALETTES[moduleId] || MODULE_PALETTES.M0;
   }
 
-  if (document.readyState === 'loading') {
-    window.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  // (init() is called at the end of this IIFE, after every declaration below —
+  // calling it here would crash on any const it reaches, e.g. BASE_UNIT_SET.)
 
   // Guard accidental browser tab close/refresh during an active Mock Exam
   window.addEventListener('beforeunload', (e) => {
@@ -186,15 +183,9 @@ const App = (function () {
     filterCurriculum(state.currentFilter);
     updateResumeButton();
 
-    const savedView = localStorage.getItem('eng_math_v4_view');
-    if (savedView === 'spaced') {
-      showSpacedLearning();
-    } else if (savedView === 'lesson') {
-      selectTopicById(state.currentTopicId, true);
-      switchTab(state.currentTab, false);
-    } else {
-      showTopicList();
-    }
+    // Always land on the home page (module directory) on load — resume is
+    // via the Resume button, not an automatic jump into the last lesson.
+    showTopicList();
 
     if (typeof StorageModule.initAuthWatcher === 'function') {
       StorageModule.initAuthWatcher((restoredState) => {
@@ -2176,6 +2167,15 @@ const App = (function () {
         console.error("KaTeX render error:", e);
       }
     }
+  }
+
+  // Start the app only after every declaration above has run (see the note
+  // at the old call site: init() mid-file crashed on BASE_UNIT_SET's TDZ
+  // whenever a returning user had a lesson/spaced view saved).
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
   }
 
   return {
