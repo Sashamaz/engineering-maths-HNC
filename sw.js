@@ -2,22 +2,22 @@
  * sw.js - Offline Service Worker for Engineering Maths Masterclass
  * Bump CACHE_VERSION whenever you update local files or ?v= query tags.
  */
-const CACHE_VERSION = 'eng-maths-v3';
+const CACHE_VERSION = 'eng-maths-v4';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
 const LOCAL_PRECACHE_URLS = [
   './index.html',
+  './tailwind.css',
   './manifest.json',
   './Lighting_Low.png',
   './Lighting_High.png',
-  './tailwind.css',
   './storage.js?v=8',
   './units.js?v=8',
   './formula.js?v=8',
   './scratchpad.js?v=9',
   './curriculum.js?v=8',
-  './app.js?v=10'
+  './app.js?v=11'
 ];
 
 const CDN_PRECACHE_URLS = [
@@ -115,8 +115,7 @@ self.addEventListener('fetch', (event) => {
         return networkResponse;
       } catch (_) {
         const cachedPage = await caches.match(request, { ignoreSearch: true })
-          || await caches.match('./index.html')
-          || await caches.match('./');
+          || await caches.match('./index.html');
         return cachedPage || new Response('Offline — please reconnect once to cache the app.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain' }
@@ -126,7 +125,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Same-Origin Assets (storage.js?v=8, scratchpad.js?v=9, app.js?v=10, manifest.json): Exact-URL Cache-First
+  // 3. Same-Origin Assets (storage.js?v=8, scratchpad.js?v=9, app.js?v=11, tailwind.css, manifest.json): Exact-URL Cache-First
   if (url.origin === self.location.origin) {
     event.respondWith((async () => {
       const exactMatch = await caches.match(request);
@@ -147,7 +146,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Trusted CDNs (Tailwind, KaTeX CSS/JS + .woff2 math fonts, Firebase SDKs)
+  // 4. Trusted CDNs (KaTeX CSS/JS + .woff2 math fonts, Firebase SDKs)
   if (TRUSTED_CDN_HOSTS.includes(url.hostname)) {
     event.respondWith((async () => {
       const cached = await caches.match(request);

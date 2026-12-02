@@ -1,7 +1,8 @@
 /**
  * app.js - Main Application Controller
  * Includes Dynamic Mastery Bars, Spaced Learning, Timed HNC Mock Exam Mode,
- * Switchable Module Colours, and Lighter Highlighting (#283852 vs #1b2637) for Last Active Module
+ * Free-Text Exam Input Mode, Switchable Module Colours,
+ * and Lighter Highlighting (#283852 vs #1b2637) for Last Active Module
  */
 const App = (function () {
   let state = StorageModule.loadState();
@@ -9,6 +10,8 @@ const App = (function () {
   let currentQuizIndex = 0;
   let roundScore = 0;
   let quizMode = 'topic'; // 'topic' | 'spaced'
+  let examInputMode = false; // Resets per round; applies to lesson practice & spaced learning
+  let currentQuestionAnswered = false;
 
   const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -161,7 +164,11 @@ const App = (function () {
     return MODULE_PALETTES[moduleId] || MODULE_PALETTES.M0;
   }
 
-  window.addEventListener('DOMContentLoaded', init);
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
 
   // Guard accidental browser tab close/refresh during an active Mock Exam
   window.addEventListener('beforeunload', (e) => {
@@ -758,6 +765,8 @@ const App = (function () {
     }
 
     if (resetQuiz || quizQuestions.length === 0) {
+      examInputMode = false;
+      updateExamInputToggleUI();
       quizQuestions = [];
       for (let i = 0; i < 10; i++) {
         const q = topic.generateQuestion(i);
@@ -933,6 +942,8 @@ const App = (function () {
     }
 
     quizMode = 'spaced';
+    examInputMode = false;
+    updateExamInputToggleUI();
     quizQuestions = [];
     currentQuizIndex = 0;
     roundScore = 0;
@@ -1077,30 +1088,31 @@ const App = (function () {
   }
 
   function buildExamQuestions(level) {
-    // NOTE: raw module topics carry only a `generator` name — generateQuestion
-    // is attached by CurriculumModule.getAllTopics(), so sample from there.
-    const eligibleTopics = CurriculumModule.getAllTopics().filter(t => level === 'mixed' || t.levelCode === level);
+    // Always sample via CurriculumModule.getAllTopics() (raw m.topics do not have generateQuestion)
+    const allEnrichedTopics = CurriculumModule.getAllTopics().filter(
+      t => level === 'mixed' || t.levelCode === level
+    );
+
     const byModule = {};
-    eligibleTopics.forEach(t => { (byModule[t.moduleId] = byModule[t.moduleId] || []).push(t); });
+    allEnrichedTopics.forEach(t => {
+      if (!byModule[t.moduleId]) byModule[t.moduleId] = [];
+      byModule[t.moduleId].push(t);
+    });
 
-    // Prepare a shuffled topic queue per module so sampling spans evenly across modules
-    const modQueues = shuffleArray(Object.keys(byModule).map(moduleId => ({
-      moduleId,
-      topics: shuffleArray(byModule[moduleId])
-    })));
-
+    const modQueues = shuffleArray(Object.values(byModule)).map(list => shuffleArray(list));
     const pickedTopics = [];
     let modCursor = 0;
+
     while (pickedTopics.length < EXAM_QUESTION_COUNT && modQueues.length > 0) {
-      const entry = modQueues[modCursor % modQueues.length];
-      if (entry.topics.length === 0) {
-        entry.topics = shuffleArray(byModule[entry.moduleId]);
+      const queue = modQueues[modCursor % modQueues.length];
+      if (queue.length === 0) {
+        const sampleModId = pickedTopics[modCursor % pickedTopics.length].moduleId;
+        queue.push(...shuffleArray(byModule[sampleModId]));
       }
-      pickedTopics.push(entry.topics.pop());
+      pickedTopics.push(queue.pop());
       modCursor += 1;
     }
 
-    // Shuffle final 20 topics and generate one unique question per slot
     const finalTopics = shuffleArray(pickedTopics);
     return finalTopics.map((topic, idx) => {
       const rawQ = topic.generateQuestion(idx + Math.floor(Math.random() * 25));
@@ -1192,7 +1204,7 @@ const App = (function () {
           <!-- SCRATCHPAD SLOT (Shared whiteboard with PNG export & fullscreen) -->
           <div id="exam-scratchpad-slot"></div>
 
-          <!-- Answer Options (No correctness feedback during exam) -->
+          <!-- Answer Options (Always multiple-choice during Mock Exam) -->
           <div id="exam-options" class="grid gap-3 sm:grid-cols-2"></div>
 
           <!-- Previous / Next / Submit Footer -->
@@ -1310,7 +1322,6 @@ const App = (function () {
     if (!examState.active) return;
     if (targetIdx < 0 || targetIdx >= examState.questions.length) return;
 
-    // Save current scratchpad strokes for the question we are leaving
     if (window.Scratchpad && typeof Scratchpad.getStrokes === 'function') {
       examState.scratchpadStrokes[examState.currentIndex] = Scratchpad.getStrokes();
     }
@@ -1360,7 +1371,6 @@ const App = (function () {
     const qEl = document.getElementById('exam-question');
     if (qEl) qEl.innerHTML = q.question;
 
-    // Render options (NO right/wrong feedback — only highlights selected choice)
     const optionsEl = document.getElementById('exam-options');
     if (optionsEl) {
       optionsEl.innerHTML = q.shuffledOptions.map((opt, optIdx) => {
@@ -1383,7 +1393,6 @@ const App = (function () {
       }).join('');
     }
 
-    // Restore saved scratchpad working for this exam question
     if (window.Scratchpad && typeof Scratchpad.setStrokes === 'function') {
       Scratchpad.setStrokes(examState.scratchpadStrokes[idx] || []);
     }
@@ -1412,7 +1421,6 @@ const App = (function () {
     const q = examState.questions[examState.currentIndex];
     if (!q) return;
 
-    // Toggle off if tapping the already-selected option, otherwise select
     q.selectedOptionIndex = (q.selectedOptionIndex === optIdx) ? null : optIdx;
     renderExamQuestion();
   }
@@ -1471,7 +1479,6 @@ const App = (function () {
       moduleMap[q.moduleId].total += 1;
       if (isCorrect) moduleMap[q.moduleId].correct += 1;
 
-      // Record every attempted topic into the Mastery & Spaced Learning engine
       if (wasAnswered) {
         totalAttemptedInExam += 1;
         state.totalAttempted += 1;
@@ -1683,6 +1690,241 @@ const App = (function () {
   }
 
   // =========================================================================
+  // FREE-TEXT NUMERIC ENTRY ("EXAM INPUT MODE") PARSER & GRADING
+  // =========================================================================
+  const BASE_UNIT_SET = new Set([
+    '', 'Hz', 'H', 'F', 'A', 'V', 'W', 'Ω', 'Ohm', 'Ohms', 'ohm', 'ohms',
+    'VA', 'VAR', 'VAr', 's', 'sec', 'm', 'rad/s', 'rad', 'dB', '%', 'deg',
+    'C', 'J', 'N', 'm²', 'm^2', 'A/s', 'V/s', 'Wb', 'T', 'H/m', 'F/m', 'Ω·m', 'Ωm'
+  ]);
+
+  const SI_PREFIX_MULTIPLIERS = {
+    'p': 1e-12,
+    'n': 1e-9,
+    'μ': 1e-6,
+    'µ': 1e-6,
+    'u': 1e-6,
+    'm': 1e-3,
+    'k': 1e3,
+    'K': 1e3,
+    'M': 1e6,
+    'G': 1e9
+  };
+
+  function parseEngineeringValue(rawText) {
+    if (rawText === null || rawText === undefined) return null;
+
+    let s = String(rawText).trim();
+    // Strip HTML tags and LaTeX math wrappers/formatting
+    s = s.replace(/<[^>]*>/g, ' ');
+    s = s.replace(/\\\(|\\\)|\\\[|\\\]|\$\$/g, ' ').replace(/\$/g, ' ');
+    s = s
+      .replace(/\\text\{([^}]*)\}/g, '$1')
+      .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+      .replace(/\\operatorname\{([^}]*)\}/g, '$1')
+      .replace(/\\Omega/g, 'Ω')
+      .replace(/\\omega/g, 'Ω')
+      .replace(/\\mu/g, 'μ')
+      .replace(/\\degree|\^\{\\circ\}|\^\\circ|°/g, 'deg')
+      .replace(/\\,|\\;|\\:|\\!|\\quad|\\qquad|\\/g, ' ')
+      .replace(/−|–/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!s) return null;
+
+    // Extract leading numeric value (either a * 10^b or standard decimal/scientific)
+    let numVal = NaN;
+    let unitPart = '';
+
+    const sciMatch = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*(?:times|×|\*)\s*10\^\{?([+-]?\d+)\}?\s*(.*)$/);
+    if (sciMatch) {
+      const mantissa = parseFloat(sciMatch[1]);
+      const exp = parseInt(sciMatch[2], 10);
+      if (!isNaN(mantissa) && !isNaN(exp)) {
+        numVal = mantissa * Math.pow(10, exp);
+        unitPart = sciMatch[3] || '';
+      }
+    } else {
+      const numMatch = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(.*)$/);
+      if (numMatch) {
+        numVal = parseFloat(numMatch[1]);
+        unitPart = numMatch[2] || '';
+      }
+    }
+
+    if (isNaN(numVal) || !isFinite(numVal)) return null;
+
+    // Clean whitespace inside unit remainder (e.g. "k Hz" -> "kHz")
+    const u = unitPart.replace(/\s+/g, '');
+
+    // Reject multi-part answers, complex vectors (+j / ∠), equations, or algebraic variables
+    if (BASE_UNIT_SET.has(u)) {
+      return {
+        rawNumber: numVal,
+        prefixMultiplier: 1,
+        baseValue: numVal,
+        baseUnit: u,
+        originalText: rawText
+      };
+    }
+
+    if (u.length >= 2 && Object.prototype.hasOwnProperty.call(SI_PREFIX_MULTIPLIERS, u[0])) {
+      const remUnit = u.slice(1);
+      if (remUnit && BASE_UNIT_SET.has(remUnit)) {
+        const mult = SI_PREFIX_MULTIPLIERS[u[0]];
+        return {
+          rawNumber: numVal,
+          prefixMultiplier: mult,
+          baseValue: numVal * mult,
+          baseUnit: remUnit,
+          originalText: rawText
+        };
+      }
+    }
+
+    if (u === 'k' || u === 'M') {
+      const mult = SI_PREFIX_MULTIPLIERS[u];
+      return {
+        rawNumber: numVal,
+        prefixMultiplier: mult,
+        baseValue: numVal * mult,
+        baseUnit: '',
+        originalText: rawText
+      };
+    }
+
+    return null;
+  }
+
+  function updateExamInputToggleUI() {
+    const btn = document.getElementById('btn-exam-input-toggle');
+    const dot = document.getElementById('exam-input-toggle-dot');
+    const stateText = document.getElementById('exam-input-toggle-state');
+
+    if (btn) {
+      btn.setAttribute('aria-pressed', examInputMode ? 'true' : 'false');
+      btn.className = examInputMode
+        ? 'px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400 flex items-center gap-1.5 transition shadow-sm'
+        : 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 flex items-center gap-1.5 transition';
+    }
+    if (dot) {
+      dot.className = examInputMode
+        ? 'w-2 h-2 rounded-full bg-emerald-300'
+        : 'w-2 h-2 rounded-full bg-slate-500';
+    }
+    if (stateText) {
+      stateText.innerText = examInputMode ? 'ON' : 'OFF';
+    }
+  }
+
+  function syncExamInputUI() {
+    const q = quizQuestions[currentQuizIndex];
+    const optionsContainer = document.getElementById('quiz-options');
+    const numericBox = document.getElementById('quiz-numeric-entry');
+    const fallbackBadge = document.getElementById('exam-input-fallback-badge');
+    const unitHint = document.getElementById('quiz-expected-unit-hint');
+
+    updateExamInputToggleUI();
+
+    if (!q || !optionsContainer || !numericBox) return;
+
+    const correctOpt = q.options.find(o => o.isCorrect);
+    const parsedExpected = correctOpt ? parseEngineeringValue(correctOpt.text) : null;
+
+    if (!examInputMode) {
+      optionsContainer.classList.remove('hidden');
+      numericBox.classList.add('hidden');
+      fallbackBadge?.classList.add('hidden');
+      return;
+    }
+
+    // Exam Input Mode is ON: fall back to multiple-choice if options cannot be parsed as numbers
+    if (!parsedExpected) {
+      optionsContainer.classList.remove('hidden');
+      numericBox.classList.add('hidden');
+      fallbackBadge?.classList.remove('hidden');
+      return;
+    }
+
+    // Valid numeric question: hide A/B/C/D buttons and show numeric entry + SI prefix selector
+    optionsContainer.classList.add('hidden');
+    numericBox.classList.remove('hidden');
+    fallbackBadge?.classList.add('hidden');
+
+    if (unitHint) {
+      unitHint.innerText = parsedExpected.baseUnit
+        ? `Expected base unit: ${parsedExpected.baseUnit}`
+        : 'Dimensionless value';
+    }
+  }
+
+  function toggleExamInputMode() {
+    examInputMode = !examInputMode;
+    syncExamInputUI();
+    if (examInputMode && !currentQuestionAnswered) {
+      const inputEl = document.getElementById('quiz-numeric-input');
+      if (inputEl && !inputEl.disabled) {
+        inputEl.focus();
+      }
+    }
+  }
+
+  function submitExamInput() {
+    if (currentQuestionAnswered) return;
+
+    const inputEl = document.getElementById('quiz-numeric-input');
+    const prefixEl = document.getElementById('quiz-prefix-select');
+    const submitBtn = document.getElementById('btn-submit-numeric');
+    if (!inputEl || !prefixEl) return;
+
+    const rawVal = parseFloat(inputEl.value);
+    if (isNaN(rawVal) || !isFinite(rawVal)) {
+      inputEl.focus();
+      return;
+    }
+
+    const q = quizQuestions[currentQuizIndex];
+    const correctOpt = q ? q.options.find(o => o.isCorrect) : null;
+    const expected = correctOpt ? parseEngineeringValue(correctOpt.text) : null;
+    if (!expected) return;
+
+    const prefixMult = parseFloat(prefixEl.value) || 1;
+    const userBaseValue = rawVal * prefixMult;
+    const expectedBaseValue = expected.baseValue;
+
+    let isCorrect = false;
+    if (Math.abs(expectedBaseValue) === 0) {
+      isCorrect = Math.abs(userBaseValue) <= 1e-9;
+    } else {
+      const tolerance = Math.abs(expectedBaseValue) * 0.02; // ±2% tolerance
+      isCorrect = Math.abs(userBaseValue - expectedBaseValue) <= tolerance;
+    }
+
+    currentQuestionAnswered = true;
+    inputEl.disabled = true;
+    prefixEl.disabled = true;
+    if (submitBtn) submitBtn.disabled = true;
+
+    const prefixLabelMap = {
+      '1e-12': 'p',
+      '1e-9': 'n',
+      '1e-6': 'μ',
+      '1e-3': 'm',
+      '1': '',
+      '1e3': 'k',
+      '1e6': 'M'
+    };
+    const chosenPrefixSymbol = prefixLabelMap[prefixEl.value] ?? '';
+    const userFormatted = `${rawVal} ${chosenPrefixSymbol}${expected.baseUnit}`.trim();
+
+    finalizeQuizAnswer(isCorrect, {
+      userAnswerDisplay: userFormatted,
+      correctAnswerDisplay: correctOpt.text
+    });
+  }
+
+  // =========================================================================
   // QUIZ RENDERING & DYNAMIC MASTERY FEEDBACK
   // =========================================================================
   function shuffleArray(array) {
@@ -1696,6 +1938,7 @@ const App = (function () {
 
   function renderQuizQuestion() {
     mountScratchpad('practice-scratchpad-slot');
+    currentQuestionAnswered = false;
 
     const q = quizQuestions[currentQuizIndex];
     const activeTopicId = q.topicId || state.currentTopicId;
@@ -1744,6 +1987,24 @@ const App = (function () {
       `).join('');
     }
 
+    // Reset numeric entry controls for the new question
+    const inputEl = document.getElementById('quiz-numeric-input');
+    const prefixEl = document.getElementById('quiz-prefix-select');
+    const submitBtn = document.getElementById('btn-submit-numeric');
+    if (inputEl) {
+      inputEl.value = '';
+      inputEl.disabled = false;
+    }
+    if (prefixEl) {
+      prefixEl.value = '1';
+      prefixEl.disabled = false;
+    }
+    if (submitBtn) {
+      submitBtn.disabled = false;
+    }
+
+    syncExamInputUI();
+
     document.getElementById('quiz-explanation')?.classList.add('hidden');
     document.getElementById('quiz-next-btn')?.classList.add('hidden');
 
@@ -1754,7 +2015,7 @@ const App = (function () {
     if (practiceEl) renderMath(practiceEl);
   }
 
-  function checkAnswer(isCorrect, btn) {
+  function finalizeQuizAnswer(isCorrect, numericSummary = null) {
     const buttons = document.querySelectorAll('.quiz-opt-btn');
     buttons.forEach(b => b.disabled = true);
 
@@ -1767,9 +2028,6 @@ const App = (function () {
     if (isCorrect) {
       state.totalCorrect += 1;
       roundScore += 1;
-      btn.classList.add('bg-emerald-950/90', 'border-emerald-500', 'text-emerald-200');
-    } else {
-      btn.classList.add('bg-red-950/90', 'border-red-500', 'text-red-200');
     }
 
     recordTopicAttempt(activeTopicId, isCorrect);
@@ -1784,6 +2042,21 @@ const App = (function () {
 
     updateScoreDisplay();
 
+    const numericBannerHtml = numericSummary
+      ? `
+        <div class="grid gap-2 sm:grid-cols-2 text-xs pt-1">
+          <div class="p-2.5 rounded-lg border ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/40 border-rose-500/40 text-rose-200'}">
+            <span class="font-bold uppercase text-[10px] opacity-80 block">Your Entry:</span>
+            <span class="font-mono font-bold">${numericSummary.userAnswerDisplay}</span>
+          </div>
+          <div class="p-2.5 rounded-lg border bg-emerald-950/30 border-emerald-500/40 text-emerald-200">
+            <span class="font-bold uppercase text-[10px] opacity-80 block">Correct Value (±2%):</span>
+            <span class="font-semibold">${numericSummary.correctAnswerDisplay}</span>
+          </div>
+        </div>
+      `
+      : '';
+
     const expBox = document.getElementById('quiz-explanation');
     if (expBox) {
       expBox.innerHTML = `
@@ -1795,6 +2068,7 @@ const App = (function () {
             Topic ${activeTopicId} Mastery: ${prevMastery}% → ${newStats.mastery}% (${deltaStr})
           </span>
         </div>
+        ${numericBannerHtml}
         <div class="text-xs sm:text-sm text-slate-200 space-y-2 leading-relaxed pt-1">
           ${q.explanation}
         </div>
@@ -1810,12 +2084,29 @@ const App = (function () {
     }
   }
 
+  function checkAnswer(isCorrect, btn) {
+    if (currentQuestionAnswered) return;
+    currentQuestionAnswered = true;
+
+    if (isCorrect) {
+      btn.classList.add('bg-emerald-950/90', 'border-emerald-500', 'text-emerald-200');
+    } else {
+      btn.classList.add('bg-red-950/90', 'border-red-500', 'text-red-200');
+    }
+
+    finalizeQuizAnswer(isCorrect, null);
+  }
+
   function nextQuestion() {
     if (currentQuizIndex < 9) {
       currentQuizIndex += 1;
       renderQuizQuestion();
     } else {
       const optionsContainer = document.getElementById('quiz-options');
+      const numericBox = document.getElementById('quiz-numeric-entry');
+      if (numericBox) numericBox.classList.add('hidden');
+      if (optionsContainer) optionsContainer.classList.remove('hidden');
+
       if (quizMode === 'spaced') {
         if (optionsContainer) {
           optionsContainer.innerHTML = `
@@ -1893,6 +2184,8 @@ const App = (function () {
     selectTopicById,
     resumeSavedTopic,
     switchTab,
+    toggleExamInputMode,
+    submitExamInput,
     checkAnswer,
     nextQuestion,
     showSpacedLearning,
@@ -1911,7 +2204,5 @@ const App = (function () {
     renderMath
   };
 })();
-// Top-level consts are NOT window properties, so expose the module explicitly:
-// app.js guards Scratchpad calls with `window.Scratchpad`, and scratchpad.js
-// reads `window.App` — without these lines the scratchpad never initialises.
+
 window.App = App;
