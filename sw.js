@@ -2,7 +2,7 @@
  * sw.js - Offline Service Worker for Engineering Maths Masterclass
  * Bump CACHE_VERSION whenever you update local files or ?v= query tags.
  */
-const CACHE_VERSION = 'eng-maths-v1';
+const CACHE_VERSION = 'eng-maths-v2';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -14,9 +14,9 @@ const LOCAL_PRECACHE_URLS = [
   './storage.js?v=8',
   './units.js?v=8',
   './formula.js?v=8',
-  './scratchpad.js?v=8',
+  './scratchpad.js?v=9',
   './curriculum.js?v=8',
-  './app.js?v=9'
+  './app.js?v=10'
 ];
 
 const CDN_PRECACHE_URLS = [
@@ -43,9 +43,9 @@ const BYPASS_HOSTS = [
   'apis.google.com'
 ];
 
-// ============================================================
+// =========================================================================
 // INSTALL: Pre-cache local app shell & third-party CDN libraries
-// ============================================================
+// =========================================================================
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(STATIC_CACHE);
@@ -63,7 +63,6 @@ self.addEventListener('install', (event) => {
             await cache.put(url, res);
           }
         } catch (_) {
-          // Fallback to no-cors for scripts like cdn.tailwindcss.com if needed
           const opaqueRes = await fetch(new Request(url, { mode: 'no-cors' }));
           if (opaqueRes) {
             await cache.put(url, opaqueRes);
@@ -72,14 +71,13 @@ self.addEventListener('install', (event) => {
       })
     );
 
-    // Activate immediately instead of waiting for all tabs to close
     await self.skipWaiting();
   })());
 });
 
-// ============================================================
+// =========================================================================
 // ACTIVATE: Delete outdated caches and take control of open pages
-// ============================================================
+// =========================================================================
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
@@ -92,9 +90,9 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-// ============================================================
+// =========================================================================
 // FETCH: Routing strategies for HTML, versioned JS, CDN fonts, and Firebase
-// ============================================================
+// =========================================================================
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -129,7 +127,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Same-Origin Assets (storage.js?v=8, app.js?v=9, manifest.json): Exact-URL Cache-First
+  // 3. Same-Origin Assets (storage.js?v=8, scratchpad.js?v=9, app.js?v=10, manifest.json): Exact-URL Cache-First
   if (url.origin === self.location.origin) {
     event.respondWith((async () => {
       const exactMatch = await caches.match(request);
@@ -143,7 +141,6 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       } catch (_) {
-        // Offline fallback if a different ?v= query version was cached
         const fallbackMatch = await caches.match(request, { ignoreSearch: true });
         return fallbackMatch || Response.error();
       }
@@ -168,6 +165,5 @@ self.addEventListener('fetch', (event) => {
         return Response.error();
       }
     })());
-    return;
   }
 });

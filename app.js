@@ -1,7 +1,7 @@
 /**
  * app.js - Main Application Controller
- * Includes Dynamic Mastery Bars, Spaced Learning, Switchable Module Colours,
- * and Lighter Highlighting (#283852 vs #1b2637) for the Last Active Module
+ * Includes Dynamic Mastery Bars, Spaced Learning, Timed HNC Mock Exam Mode,
+ * Switchable Module Colours, and Lighter Highlighting (#283852 vs #1b2637) for Last Active Module
  */
 const App = (function () {
   let state = StorageModule.loadState();
@@ -11,6 +11,22 @@ const App = (function () {
   let quizMode = 'topic'; // 'topic' | 'spaced'
 
   const DAY_MS = 24 * 60 * 60 * 1000;
+
+  // =========================================================================
+  // TIMED MOCK EXAM STATE
+  // =========================================================================
+  const EXAM_DURATION_SEC = 60 * 60; // 60 minutes
+  const EXAM_QUESTION_COUNT = 20;
+
+  let examState = {
+    active: false,
+    level: 'L4', // 'L3' | 'L4' | 'mixed'
+    questions: [],
+    currentIndex: 0,
+    remainingSeconds: EXAM_DURATION_SEC,
+    timerId: null,
+    scratchpadStrokes: []
+  };
 
   // =========================================================================
   // 12-MODULE COLOUR PALETTE (Used when Theme = 'module')
@@ -147,6 +163,14 @@ const App = (function () {
 
   window.addEventListener('DOMContentLoaded', init);
 
+  // Guard accidental browser tab close/refresh during an active Mock Exam
+  window.addEventListener('beforeunload', (e) => {
+    if (examState.active) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
   function init() {
     updateScoreDisplay();
     updateSpacedBadge();
@@ -178,6 +202,31 @@ const App = (function () {
   }
 
   // =========================================================================
+  // SCRATCHPAD SLOT MOUNTING & CURRENT TOPIC LABEL HELPER
+  // =========================================================================
+  function mountScratchpad(targetSlotId) {
+    const box = document.getElementById('scratchpad-box');
+    const slot = document.getElementById(targetSlotId);
+    if (box && slot && box.parentElement !== slot) {
+      slot.appendChild(box);
+    }
+  }
+
+  function getCurrentTopicLabel() {
+    if (examState.active && examState.questions[examState.currentIndex]) {
+      const eq = examState.questions[examState.currentIndex];
+      return `mock-exam-q${examState.currentIndex + 1}-topic-${eq.topicId}`;
+    }
+    const q = quizQuestions[currentQuizIndex];
+    const activeId = (q && q.topicId) ? q.topicId : state.currentTopicId;
+    if (activeId) {
+      const t = CurriculumModule.getTopicById(activeId);
+      return t ? t.title : `topic-${activeId}`;
+    }
+    return 'scratchpad';
+  }
+
+  // =========================================================================
   // THEME TOGGLE & LIVE VIEW STYLING
   // =========================================================================
   function toggleTheme() {
@@ -205,12 +254,15 @@ const App = (function () {
   function refreshCurrentViewTheme() {
     const isTopicListVisible = !document.getElementById('view-topic-list')?.classList.contains('hidden');
     const isSpacedVisible = !document.getElementById('view-spaced')?.classList.contains('hidden');
+    const isExamVisible = !document.getElementById('view-exam')?.classList.contains('hidden');
     const isLessonViewVisible = !document.getElementById('view-lesson')?.classList.contains('hidden');
 
     if (isTopicListVisible) {
       filterCurriculum(state.currentFilter);
     } else if (isSpacedVisible) {
       showSpacedLearning();
+    } else if (isExamVisible && examState.active) {
+      renderExamQuestion();
     } else if (isLessonViewVisible) {
       const currentQ = quizQuestions[currentQuizIndex];
       const activeTopicId = (quizMode === 'spaced' && currentQ && currentQ.topicId)
@@ -223,11 +275,10 @@ const App = (function () {
 
   function applyLessonAndQuizTheme(topic) {
     const pal = getModulePalette(topic.moduleId);
+    const hiddenSuffix = quizMode === 'spaced' ? ' hidden' : '';
 
     const topBar = document.getElementById('lesson-top-bar');
     if (topBar) {
-      // Preserve 'hidden' during mixed Spaced Learning sessions (top bar stays hidden there)
-      const hiddenSuffix = quizMode === 'spaced' ? ' hidden' : '';
       topBar.className = isModuleTheme()
         ? `bg-[#1b2637] p-3 rounded-xl border ${pal.border} ${pal.topStripe} flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 shadow-md transition-colors${hiddenSuffix}`
         : `bg-[#1b2637] p-3 rounded-xl border border-slate-700 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3${hiddenSuffix}`;
@@ -445,15 +496,59 @@ const App = (function () {
   }
 
   // =========================================================================
-  // NAVIGATION VIEWS: DIRECTORY, LESSON & SPACED LEARNING
+  // NAVIGATION VIEWS & EXAM LOCK GUARD
   // =========================================================================
   function hideAllViews() {
     document.getElementById('view-topic-list')?.classList.add('hidden');
     document.getElementById('view-lesson')?.classList.add('hidden');
     document.getElementById('view-spaced')?.classList.add('hidden');
+    document.getElementById('view-exam')?.classList.add('hidden');
+  }
+
+  function setExamHeaderLockUI(locked) {
+    const examBtn = document.getElementById('btn-mock-exam');
+    const spacedBtn = document.getElementById('btn-spaced-nav');
+
+    if (examBtn) {
+      if (locked) {
+        examBtn.innerHTML = `<span>⏱️</span> <span class="hidden sm:inline">Exam Active</span>`;
+        examBtn.className = "bg-rose-600 text-white border border-rose-400 text-xs px-2.5 py-2 rounded-lg font-bold flex items-center gap-1.5 shadow animate-pulse";
+      } else {
+        examBtn.innerHTML = `<span>📝</span> <span class="hidden sm:inline">Mock Exam</span>`;
+        examBtn.className = "bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition";
+      }
+    }
+
+    if (spacedBtn) {
+      if (locked) {
+        spacedBtn.classList.add('opacity-50');
+        spacedBtn.title = "Locked during active Mock Exam";
+      } else {
+        spacedBtn.classList.remove('opacity-50');
+        spacedBtn.title = "";
+      }
+    }
+  }
+
+  function confirmAbandonExam() {
+    if (!examState.active) return true;
+    const ok = window.confirm(
+      "A Mock Exam is currently in progress. Leaving now will abandon your attempt and discard all unsubmitted answers.\n\nAre you sure you want to abandon the exam?"
+    );
+    if (ok) {
+      stopExamTimer();
+      examState.active = false;
+      setExamHeaderLockUI(false);
+      if (window.Scratchpad && typeof Scratchpad.exitFullScreenIfActive === 'function') {
+        Scratchpad.exitFullScreenIfActive();
+      }
+      mountScratchpad('practice-scratchpad-slot');
+    }
+    return ok;
   }
 
   function showTopicList() {
+    if (!confirmAbandonExam()) return;
     quizMode = 'topic';
     localStorage.setItem('eng_math_v4_view', 'list');
     hideAllViews();
@@ -478,7 +573,6 @@ const App = (function () {
     const container = document.getElementById('modules-container');
     if (!container) return;
 
-    // Identify the last module worked on from state.currentTopicId
     const lastTopic = state.currentTopicId ? CurriculumModule.getTopicById(state.currentTopicId) : null;
     const lastModuleId = lastTopic ? lastTopic.moduleId : null;
 
@@ -567,10 +661,12 @@ const App = (function () {
   }
 
   function resumeSavedTopic() {
+    if (!confirmAbandonExam()) return;
     selectTopicById(state.currentTopicId, true);
   }
 
   function selectTopicById(topicId, resetQuiz = true) {
+    if (!confirmAbandonExam()) return;
     quizMode = 'topic';
     const topic = CurriculumModule.getTopicById(topicId);
 
@@ -677,6 +773,7 @@ const App = (function () {
   }
 
   function switchTab(tab, persist = true) {
+    if (!confirmAbandonExam()) return;
     state.currentTab = tab;
     if (persist) StorageModule.saveState(state);
 
@@ -692,6 +789,7 @@ const App = (function () {
       if (btnPractice) btnPractice.className = "px-3.5 py-2 rounded-lg font-bold bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700 text-xs transition";
       if (lessonContent) renderMath(lessonContent);
     } else {
+      mountScratchpad('practice-scratchpad-slot');
       lessonContent?.classList.add('hidden');
       practiceContent?.classList.remove('hidden');
       if (btnPractice) btnPractice.className = "px-3.5 py-2 rounded-lg font-bold bg-indigo-600 text-white text-xs transition";
@@ -707,6 +805,7 @@ const App = (function () {
   // SPACED LEARNING DASHBOARD & ADAPTIVE REVIEW QUEUE
   // =========================================================================
   function showSpacedLearning() {
+    if (!confirmAbandonExam()) return;
     localStorage.setItem('eng_math_v4_view', 'spaced');
     hideAllViews();
 
@@ -826,6 +925,7 @@ const App = (function () {
   }
 
   function startSpacedSession() {
+    if (!confirmAbandonExam()) return;
     const learnedList = getLearnedTopicsWithPriority();
     if (learnedList.length === 0) {
       showSpacedLearning();
@@ -856,6 +956,7 @@ const App = (function () {
     }
 
     hideAllViews();
+    mountScratchpad('practice-scratchpad-slot');
     document.getElementById('view-lesson')?.classList.remove('hidden');
 
     const topBar = document.getElementById('lesson-top-bar');
@@ -873,6 +974,715 @@ const App = (function () {
   }
 
   // =========================================================================
+  // TIMED HNC MOCK EXAM MODE (20 Qs • 60 Minutes • Full Review & Mastery Sync)
+  // =========================================================================
+  function showMockExamSetup() {
+    if (!confirmAbandonExam()) return;
+    hideAllViews();
+
+    const container = document.getElementById('view-exam');
+    if (!container) return;
+    container.classList.remove('hidden');
+
+    const l3Mods = CurriculumModule.modules.filter(m => m.levelCode === 'L3');
+    const l4Mods = CurriculumModule.modules.filter(m => m.levelCode === 'L4');
+
+    container.innerHTML = `
+      <div class="max-w-3xl mx-auto space-y-6">
+        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 sm:p-7 space-y-6 shadow-xl">
+          <div class="border-b border-slate-700 pb-4 space-y-1.5">
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/40">Exam Simulation</span>
+              <span class="text-xs text-slate-400 font-mono">20 Questions • 60 Minutes</span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-black text-white">📝 Timed Engineering Maths Mock Exam</h2>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              Test yourself under realistic exam conditions. Solutions are withheld until final submission, navigation outside the exam is locked, and your completed questions automatically update your Mastery & Spaced Learning profile.
+            </p>
+          </div>
+
+          <!-- Level Selection -->
+          <div class="space-y-3">
+            <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-300">1. Choose Exam Paper Level:</label>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <button type="button" id="exam-opt-L3" onclick="App.selectExamLevel('L3')" class="text-left p-4 rounded-xl border border-slate-700 bg-slate-900/90 hover:border-blue-400 transition space-y-1.5">
+                <div class="text-xs font-black text-blue-400 uppercase">🔵 Level 3 Bridging</div>
+                <div class="text-sm font-bold text-white">L3E-B1 Paper</div>
+                <div class="text-[11px] text-slate-400">${l3Mods.length} Modules • Algebra, Trig, Logs & AC Basics</div>
+              </button>
+
+              <button type="button" id="exam-opt-L4" onclick="App.selectExamLevel('L4')" class="text-left p-4 rounded-xl border-2 border-purple-500 bg-purple-950/25 transition space-y-1.5 shadow-md">
+                <div class="text-xs font-black text-purple-400 uppercase">🟣 Level 4 HNC</div>
+                <div class="text-sm font-bold text-white">HNC Electrical Paper</div>
+                <div class="text-[11px] text-slate-400">${l4Mods.length} Modules • Complex AC, Calculus, Laplace & Fourier</div>
+              </button>
+
+              <button type="button" id="exam-opt-mixed" onclick="App.selectExamLevel('mixed')" class="text-left p-4 rounded-xl border border-slate-700 bg-slate-900/90 hover:border-amber-400 transition space-y-1.5">
+                <div class="text-xs font-black text-amber-400 uppercase">⚡ Mixed Paper</div>
+                <div class="text-sm font-bold text-white">Full L3 + L4 Syllabus</div>
+                <div class="text-[11px] text-slate-400">All ${CurriculumModule.modules.length} Modules Combined</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Exam Rules Summary -->
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 grid gap-2.5 sm:grid-cols-2 text-xs text-slate-300">
+            <div class="flex items-start gap-2">
+              <span class="text-amber-400 font-bold">⏱️</span>
+              <span><strong>60:00 Countdown:</strong> Always visible at the top; auto-submits at 0:00.</span>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="text-indigo-400 font-bold">🧭</span>
+              <span><strong>Free Question Jump:</strong> Move back & forward freely and review answered status.</span>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="text-rose-400 font-bold">🔒</span>
+              <span><strong>App Lock:</strong> Lessons & topic switching are locked until you submit or abandon.</span>
+            </div>
+            <div class="flex items-start gap-2">
+              <span class="text-emerald-400 font-bold">🧠</span>
+              <span><strong>Spaced Sync:</strong> Weak topics from your exam feed straight into Spaced Learning.</span>
+            </div>
+          </div>
+
+          <!-- Start / Cancel Actions -->
+          <div class="pt-2 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <button type="button" onclick="App.showTopicList()" class="w-full sm:w-auto px-4 py-2.5 bg-slate-900 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl border border-slate-700 transition">
+              ← Back to Curriculum
+            </button>
+            <button type="button" onclick="App.startMockExam()" class="w-full sm:w-auto px-7 py-3.5 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-lg transition">
+              ▶ Start 60-Minute Mock Exam (20 Qs) →
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    selectExamLevel(examState.level || 'L4');
+  }
+
+  function selectExamLevel(level) {
+    examState.level = level;
+    const styles = {
+      L3: 'text-left p-4 rounded-xl border-2 border-blue-500 bg-blue-950/25 transition space-y-1.5 shadow-md',
+      L4: 'text-left p-4 rounded-xl border-2 border-purple-500 bg-purple-950/25 transition space-y-1.5 shadow-md',
+      mixed: 'text-left p-4 rounded-xl border-2 border-amber-500 bg-amber-950/25 transition space-y-1.5 shadow-md'
+    };
+    const unselected = 'text-left p-4 rounded-xl border border-slate-700 bg-slate-900/90 hover:border-slate-500 transition space-y-1.5';
+
+    ['L3', 'L4', 'mixed'].forEach(code => {
+      const el = document.getElementById(`exam-opt-${code}`);
+      if (el) el.className = (code === level) ? styles[code] : unselected;
+    });
+  }
+
+  function buildExamQuestions(level) {
+    // NOTE: raw module topics carry only a `generator` name — generateQuestion
+    // is attached by CurriculumModule.getAllTopics(), so sample from there.
+    const eligibleTopics = CurriculumModule.getAllTopics().filter(t => level === 'mixed' || t.levelCode === level);
+    const byModule = {};
+    eligibleTopics.forEach(t => { (byModule[t.moduleId] = byModule[t.moduleId] || []).push(t); });
+
+    // Prepare a shuffled topic queue per module so sampling spans evenly across modules
+    const modQueues = shuffleArray(Object.keys(byModule).map(moduleId => ({
+      moduleId,
+      topics: shuffleArray(byModule[moduleId])
+    })));
+
+    const pickedTopics = [];
+    let modCursor = 0;
+    while (pickedTopics.length < EXAM_QUESTION_COUNT && modQueues.length > 0) {
+      const entry = modQueues[modCursor % modQueues.length];
+      if (entry.topics.length === 0) {
+        entry.topics = shuffleArray(byModule[entry.moduleId]);
+      }
+      pickedTopics.push(entry.topics.pop());
+      modCursor += 1;
+    }
+
+    // Shuffle final 20 topics and generate one unique question per slot
+    const finalTopics = shuffleArray(pickedTopics);
+    return finalTopics.map((topic, idx) => {
+      const rawQ = topic.generateQuestion(idx + Math.floor(Math.random() * 25));
+      return {
+        index: idx,
+        topicId: topic.id,
+        topicTitle: topic.title,
+        moduleId: topic.moduleId,
+        moduleTitle: topic.moduleTitle,
+        levelCode: topic.levelCode,
+        levelLabel: topic.levelLabel,
+        badgeClass: topic.badgeClass,
+        question: rawQ.question,
+        unitBanner: rawQ.unitBanner,
+        explanation: rawQ.explanation,
+        shuffledOptions: shuffleArray(rawQ.options),
+        selectedOptionIndex: null
+      };
+    });
+  }
+
+  function startMockExam() {
+    stopExamTimer();
+    const questions = buildExamQuestions(examState.level);
+
+    examState = {
+      active: true,
+      level: examState.level,
+      questions,
+      currentIndex: 0,
+      remainingSeconds: EXAM_DURATION_SEC,
+      timerId: null,
+      scratchpadStrokes: new Array(EXAM_QUESTION_COUNT).fill(null)
+    };
+
+    setExamHeaderLockUI(true);
+    hideAllViews();
+
+    const container = document.getElementById('view-exam');
+    if (!container) return;
+    container.classList.remove('hidden');
+
+    const levelBadgeText = examState.level === 'L3'
+      ? 'L3 Bridging Mock Exam'
+      : (examState.level === 'L4' ? 'L4 HNC Mock Exam' : 'Mixed L3 + L4 Mock Exam');
+
+    container.innerHTML = `
+      <div class="space-y-4">
+        <!-- ALWAYS-VISIBLE EXAM HUD & TIMER BAR -->
+        <div class="bg-[#1b2637] border border-rose-500/40 rounded-2xl p-3.5 sm:p-4 shadow-xl sticky top-[68px] z-30 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] px-2.5 py-1 rounded font-black uppercase tracking-wider bg-rose-600 text-white">${levelBadgeText}</span>
+              <span id="exam-answered-count" class="text-xs font-bold text-slate-300 font-mono">Answered: 0 / ${EXAM_QUESTION_COUNT}</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <div id="exam-timer-box" class="bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5">
+                <span>⏱️</span>
+                <span id="exam-timer-display">60:00</span>
+              </div>
+              <button type="button" onclick="App.confirmSubmitExam()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shadow transition">
+                Submit Exam
+              </button>
+              <button type="button" onclick="App.abandonExamToDirectory()" class="bg-slate-900 hover:bg-red-950 text-slate-400 hover:text-red-300 text-xs font-semibold px-2.5 py-2 rounded-lg border border-slate-700 transition" title="Abandon Exam">
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <!-- 20-QUESTION NAVIGATOR STRIP -->
+          <div id="exam-nav-grid" class="grid grid-cols-10 sm:grid-cols-20 gap-1 pt-2 border-t border-slate-800"></div>
+        </div>
+
+        <!-- ACTIVE EXAM QUESTION CARD -->
+        <div id="exam-question-card" class="bg-[#1b2637] p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="exam-module-pill" class="hidden"></span>
+              <span id="exam-level-badge" class="text-[10px] px-2 py-0.5 rounded font-bold uppercase"></span>
+              <span id="exam-step-indicator" class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Question 1 of ${EXAM_QUESTION_COUNT}</span>
+            </div>
+            <span id="exam-topic-title" class="text-xs text-slate-300 font-medium"></span>
+          </div>
+
+          <!-- Question Prompt -->
+          <div id="exam-question" class="text-base sm:text-lg font-semibold text-slate-100 leading-relaxed bg-slate-900/60 p-4 rounded-xl border border-slate-700/80"></div>
+
+          <!-- SCRATCHPAD SLOT (Shared whiteboard with PNG export & fullscreen) -->
+          <div id="exam-scratchpad-slot"></div>
+
+          <!-- Answer Options (No correctness feedback during exam) -->
+          <div id="exam-options" class="grid gap-3 sm:grid-cols-2"></div>
+
+          <!-- Previous / Next / Submit Footer -->
+          <div class="flex flex-wrap justify-between items-center gap-3 pt-3 border-t border-slate-800">
+            <button type="button" id="exam-prev-btn" onclick="App.goToExamQuestion(App.getExamIndex() - 1)" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 transition">
+              ← Previous Question
+            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" id="exam-next-btn" onclick="App.goToExamQuestion(App.getExamIndex() + 1)" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow transition">
+                Next Question →
+              </button>
+              <button type="button" id="exam-finish-btn" onclick="App.confirmSubmitExam()" class="hidden px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow transition">
+                ✓ Submit Mock Exam
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    mountScratchpad('exam-scratchpad-slot');
+    if (window.Scratchpad) {
+      Scratchpad.init(true);
+      Scratchpad.clear();
+    }
+
+    renderExamQuestion();
+    startExamTimer();
+  }
+
+  function getExamIndex() {
+    return examState.currentIndex;
+  }
+
+  function formatTimer(totalSec) {
+    const mins = Math.floor(Math.max(0, totalSec) / 60);
+    const secs = Math.max(0, totalSec) % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function startExamTimer() {
+    stopExamTimer();
+    updateTimerDisplay();
+
+    examState.timerId = setInterval(() => {
+      if (!examState.active) {
+        stopExamTimer();
+        return;
+      }
+      examState.remainingSeconds -= 1;
+      updateTimerDisplay();
+
+      if (examState.remainingSeconds <= 0) {
+        stopExamTimer();
+        submitMockExam(true);
+      }
+    }, 1000);
+  }
+
+  function stopExamTimer() {
+    if (examState.timerId) {
+      clearInterval(examState.timerId);
+      examState.timerId = null;
+    }
+  }
+
+  function updateTimerDisplay() {
+    const display = document.getElementById('exam-timer-display');
+    const box = document.getElementById('exam-timer-box');
+    if (!display) return;
+
+    display.innerText = formatTimer(examState.remainingSeconds);
+
+    if (box) {
+      if (examState.remainingSeconds <= 120) {
+        box.className = "bg-red-950 border border-red-500 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-red-300 flex items-center gap-1.5 animate-pulse";
+      } else if (examState.remainingSeconds <= 600) {
+        box.className = "bg-amber-950/80 border border-amber-500/60 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5";
+      } else {
+        box.className = "bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5";
+      }
+    }
+  }
+
+  function renderExamNavGrid() {
+    const navGrid = document.getElementById('exam-nav-grid');
+    const countEl = document.getElementById('exam-answered-count');
+    if (!navGrid) return;
+
+    const answeredCount = examState.questions.filter(q => q.selectedOptionIndex !== null).length;
+    if (countEl) {
+      countEl.innerText = `Answered: ${answeredCount} / ${EXAM_QUESTION_COUNT}`;
+    }
+
+    navGrid.innerHTML = examState.questions.map((q, idx) => {
+      const isCurrent = idx === examState.currentIndex;
+      const isAnswered = q.selectedOptionIndex !== null;
+
+      let btnClass = 'h-7 rounded text-[11px] font-mono font-bold transition flex items-center justify-center ';
+      if (isCurrent && isAnswered) {
+        btnClass += 'bg-indigo-600 text-white ring-2 ring-white shadow';
+      } else if (isCurrent) {
+        btnClass += 'bg-slate-800 text-white ring-2 ring-indigo-400';
+      } else if (isAnswered) {
+        btnClass += 'bg-indigo-950/90 text-indigo-200 border border-indigo-500/60 hover:bg-indigo-900';
+      } else {
+        btnClass += 'bg-slate-900 text-slate-400 border border-slate-800 hover:border-slate-600';
+      }
+
+      return `<button type="button" onclick="App.goToExamQuestion(${idx})" class="${btnClass}">${idx + 1}</button>`;
+    }).join('');
+  }
+
+  function goToExamQuestion(targetIdx) {
+    if (!examState.active) return;
+    if (targetIdx < 0 || targetIdx >= examState.questions.length) return;
+
+    // Save current scratchpad strokes for the question we are leaving
+    if (window.Scratchpad && typeof Scratchpad.getStrokes === 'function') {
+      examState.scratchpadStrokes[examState.currentIndex] = Scratchpad.getStrokes();
+    }
+
+    examState.currentIndex = targetIdx;
+    renderExamQuestion();
+  }
+
+  function renderExamQuestion() {
+    const idx = examState.currentIndex;
+    const q = examState.questions[idx];
+    if (!q) return;
+
+    mountScratchpad('exam-scratchpad-slot');
+
+    const pal = getModulePalette(q.moduleId);
+    const card = document.getElementById('exam-question-card');
+    if (card) {
+      card.className = isModuleTheme()
+        ? `bg-[#1b2637] p-4 sm:p-6 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-5 shadow-lg transition-colors`
+        : `bg-[#1b2637] p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5 shadow-lg`;
+    }
+
+    const modPill = document.getElementById('exam-module-pill');
+    if (modPill) {
+      if (isModuleTheme()) {
+        modPill.innerText = `${q.moduleId} • ${q.moduleTitle.replace(/^Module \d+:\s*/, '')}`;
+        modPill.className = `text-[10px] px-2.5 py-0.5 rounded font-bold ${pal.pill}`;
+        modPill.classList.remove('hidden');
+      } else {
+        modPill.classList.add('hidden');
+      }
+    }
+
+    const levelBadge = document.getElementById('exam-level-badge');
+    if (levelBadge) {
+      levelBadge.className = `text-[10px] px-2 py-0.5 rounded font-bold uppercase ${q.badgeClass}`;
+      levelBadge.innerText = q.levelLabel;
+    }
+
+    const stepEl = document.getElementById('exam-step-indicator');
+    if (stepEl) stepEl.innerText = `Question ${idx + 1} of ${EXAM_QUESTION_COUNT}`;
+
+    const topicEl = document.getElementById('exam-topic-title');
+    if (topicEl) topicEl.innerText = q.topicTitle;
+
+    const qEl = document.getElementById('exam-question');
+    if (qEl) qEl.innerHTML = q.question;
+
+    // Render options (NO right/wrong feedback — only highlights selected choice)
+    const optionsEl = document.getElementById('exam-options');
+    if (optionsEl) {
+      optionsEl.innerHTML = q.shuffledOptions.map((opt, optIdx) => {
+        const isSelected = q.selectedOptionIndex === optIdx;
+        const btnStyle = isSelected
+          ? 'bg-indigo-950/90 border-2 border-indigo-400 text-white shadow-md'
+          : 'bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100';
+        const badgeStyle = isSelected
+          ? 'bg-indigo-600 text-white font-bold'
+          : 'bg-slate-800 text-slate-400';
+
+        return `
+          <button type="button" onclick="App.selectExamOption(${optIdx})" class="text-left p-4 rounded-xl ${btnStyle} text-sm transition flex items-center justify-between gap-2">
+            <span>${opt.text}</span>
+            <span class="shrink-0 text-xs px-2 py-1 rounded font-mono ${badgeStyle}">
+              ${isSelected ? '✓ ' : ''}${String.fromCharCode(65 + optIdx)}
+            </span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // Restore saved scratchpad working for this exam question
+    if (window.Scratchpad && typeof Scratchpad.setStrokes === 'function') {
+      Scratchpad.setStrokes(examState.scratchpadStrokes[idx] || []);
+    }
+
+    const prevBtn = document.getElementById('exam-prev-btn');
+    const nextBtn = document.getElementById('exam-next-btn');
+    const finishBtn = document.getElementById('exam-finish-btn');
+
+    if (prevBtn) prevBtn.disabled = idx === 0;
+    if (idx === EXAM_QUESTION_COUNT - 1) {
+      nextBtn?.classList.add('hidden');
+      finishBtn?.classList.remove('hidden');
+    } else {
+      nextBtn?.classList.remove('hidden');
+      finishBtn?.classList.add('hidden');
+    }
+
+    renderExamNavGrid();
+
+    const examContainer = document.getElementById('view-exam');
+    if (examContainer) renderMath(examContainer);
+  }
+
+  function selectExamOption(optIdx) {
+    if (!examState.active) return;
+    const q = examState.questions[examState.currentIndex];
+    if (!q) return;
+
+    // Toggle off if tapping the already-selected option, otherwise select
+    q.selectedOptionIndex = (q.selectedOptionIndex === optIdx) ? null : optIdx;
+    renderExamQuestion();
+  }
+
+  function confirmSubmitExam() {
+    if (!examState.active) return;
+    const unanswered = examState.questions.filter(q => q.selectedOptionIndex === null).length;
+    const msg = unanswered > 0
+      ? `You still have ${unanswered} unanswered question${unanswered === 1 ? '' : 's'}.\n\nSubmit your Mock Exam now for grading?`
+      : `All ${EXAM_QUESTION_COUNT} questions answered.\n\nSubmit your Mock Exam now for grading?`;
+
+    if (window.confirm(msg)) {
+      submitMockExam(false);
+    }
+  }
+
+  function abandonExamToDirectory() {
+    showTopicList();
+  }
+
+  function submitMockExam(isAutoSubmit = false) {
+    stopExamTimer();
+    examState.active = false;
+    setExamHeaderLockUI(false);
+
+    if (window.Scratchpad && typeof Scratchpad.exitFullScreenIfActive === 'function') {
+      Scratchpad.exitFullScreenIfActive();
+    }
+    mountScratchpad('practice-scratchpad-slot');
+
+    const timeTakenSec = Math.max(1, EXAM_DURATION_SEC - Math.max(0, examState.remainingSeconds));
+    const minsTaken = Math.floor(timeTakenSec / 60);
+    const secsTaken = timeTakenSec % 60;
+
+    let totalCorrect = 0;
+    let totalAttemptedInExam = 0;
+    const moduleMap = {};
+
+    examState.questions.forEach((q) => {
+      const wasAnswered = q.selectedOptionIndex !== null;
+      const isCorrect = wasAnswered && Boolean(q.shuffledOptions[q.selectedOptionIndex]?.isCorrect);
+
+      if (isCorrect) totalCorrect += 1;
+
+      if (!moduleMap[q.moduleId]) {
+        moduleMap[q.moduleId] = {
+          moduleId: q.moduleId,
+          moduleTitle: q.moduleTitle,
+          levelCode: q.levelCode,
+          badgeClass: q.badgeClass,
+          correct: 0,
+          total: 0,
+          sampleTopicId: q.topicId
+        };
+      }
+      moduleMap[q.moduleId].total += 1;
+      if (isCorrect) moduleMap[q.moduleId].correct += 1;
+
+      // Record every attempted topic into the Mastery & Spaced Learning engine
+      if (wasAnswered) {
+        totalAttemptedInExam += 1;
+        state.totalAttempted += 1;
+        if (isCorrect) state.totalCorrect += 1;
+        recordTopicAttempt(q.topicId, isCorrect);
+      }
+    });
+
+    updateScoreDisplay();
+
+    const pct = Math.round((totalCorrect / EXAM_QUESTION_COUNT) * 100);
+    let gradeLabel = 'Refer (<50%)';
+    let gradeColor = 'text-rose-400 border-rose-500/40 bg-rose-950/40';
+    if (pct >= 80) {
+      gradeLabel = 'Distinction (≥80%)';
+      gradeColor = 'text-emerald-400 border-emerald-500/40 bg-emerald-950/40';
+    } else if (pct >= 65) {
+      gradeLabel = 'Merit (65–79%)';
+      gradeColor = 'text-sky-400 border-sky-500/40 bg-sky-950/40';
+    } else if (pct >= 50) {
+      gradeLabel = 'Pass (50–64%)';
+      gradeColor = 'text-amber-300 border-amber-500/40 bg-amber-950/40';
+    }
+
+    const moduleBreakdown = Object.values(moduleMap)
+      .map(m => ({ ...m, pct: Math.round((m.correct / m.total) * 100) }))
+      .sort((a, b) => a.pct - b.pct);
+
+    const weakestModules = moduleBreakdown.filter(m => m.pct < 70);
+
+    const container = document.getElementById('view-exam');
+    if (!container) return;
+    container.classList.remove('hidden');
+
+    container.innerHTML = `
+      <div class="space-y-6">
+        <!-- RESULTS SUMMARY HEADER -->
+        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 sm:p-7 space-y-5 shadow-xl">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-700 pb-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider border ${gradeColor}">${gradeLabel}</span>
+                ${isAutoSubmit ? `<span class="text-[10px] px-2 py-0.5 rounded font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">⏱️ Auto-Submitted at 00:00</span>` : ''}
+              </div>
+              <h2 class="text-xl sm:text-2xl font-black text-white">📊 Mock Exam Results & Diagnostic Breakdown</h2>
+              <p class="text-xs text-slate-300">
+                ${totalAttemptedInExam} attempted question${totalAttemptedInExam === 1 ? '' : 's'} synced to your Mastery & Spaced Learning queue.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap gap-2 shrink-0">
+              <button type="button" onclick="App.showSpacedLearning()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow transition">
+                🧠 Review Weak Topics in Spaced Learning
+              </button>
+              <button type="button" onclick="App.showMockExamSetup()" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl transition">
+                🔄 New Mock Exam
+              </button>
+              <button type="button" onclick="App.showTopicList()" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 transition">
+                📚 Curriculum
+              </button>
+            </div>
+          </div>
+
+          <!-- TOP SCORE METRICS -->
+          <div class="grid grid-cols-3 gap-3 text-center">
+            <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
+              <div class="text-xl sm:text-3xl font-black text-white">${totalCorrect} / ${EXAM_QUESTION_COUNT}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Total Score</div>
+            </div>
+            <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
+              <div class="text-xl sm:text-3xl font-black ${pct >= 50 ? 'text-emerald-400' : 'text-rose-400'}">${pct}%</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Percentage</div>
+            </div>
+            <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
+              <div class="text-xl sm:text-3xl font-black text-indigo-400">${minsTaken}m ${String(secsTaken).padStart(2, '0')}s</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Time Taken</div>
+            </div>
+          </div>
+
+          <!-- WEAKEST MODULES CALLOUT -->
+          ${weakestModules.length > 0 ? `
+            <div class="bg-rose-950/30 border border-rose-500/40 rounded-xl p-4 space-y-2.5">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+                <span>⚠️</span>
+                <span>Weakest Modules (Priority Revision Areas)</span>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${weakestModules.map(wm => `
+                  <button type="button" onclick="App.selectTopicById('${wm.sampleTopicId}', true)" class="text-left bg-slate-900/90 hover:bg-slate-800 border border-rose-500/40 rounded-lg px-3 py-2 text-xs transition">
+                    <span class="font-bold text-white">${wm.moduleId}: ${wm.moduleTitle.replace(/^Module \d+:\s*/, '')}</span>
+                    <span class="ml-1.5 font-mono font-bold text-rose-400">(${wm.correct}/${wm.total} • ${wm.pct}%)</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : `
+            <div class="bg-emerald-950/30 border border-emerald-500/40 rounded-xl p-3.5 text-xs text-emerald-300 font-semibold">
+              🎉 Strong performance across all tested modules (≥70% in every module).
+            </div>
+          `}
+
+          <!-- PER-MODULE BREAKDOWN -->
+          <div class="space-y-2.5">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Per-Module Performance Breakdown</h3>
+            <div class="grid gap-2.5 sm:grid-cols-2">
+              ${moduleBreakdown.map(m => {
+                const pal = getModulePalette(m.moduleId);
+                const barColor = m.pct >= 80 ? 'bg-emerald-400' : (m.pct >= 50 ? 'bg-amber-400' : 'bg-rose-500');
+                return `
+                  <div class="bg-slate-900/90 border ${isModuleTheme() ? pal.border : 'border-slate-800'} rounded-xl p-3 space-y-2">
+                    <div class="flex justify-between items-center gap-2 text-xs">
+                      <span class="font-bold text-slate-100 truncate">${m.moduleId}: ${m.moduleTitle.replace(/^Module \d+:\s*/, '')}</span>
+                      <span class="font-mono font-bold text-slate-300 shrink-0">${m.correct}/${m.total} (${m.pct}%)</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                      <div class="h-full ${barColor} rounded-full" style="width: ${m.pct}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+
+        <!-- PER-QUESTION FULL REVIEW -->
+        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-3">
+            <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-200">Full Per-Question Review & Worked Explanations</h3>
+            <div class="flex gap-1.5 text-xs">
+              <button type="button" onclick="App.filterExamReview('all')" id="rev-filter-all" class="px-2.5 py-1 rounded-lg font-bold bg-indigo-600 text-white">All (${EXAM_QUESTION_COUNT})</button>
+              <button type="button" onclick="App.filterExamReview('wrong')" id="rev-filter-wrong" class="px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-rose-300 border border-slate-700">Missed / Blank (${EXAM_QUESTION_COUNT - totalCorrect})</button>
+              <button type="button" onclick="App.filterExamReview('correct')" id="rev-filter-correct" class="px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-emerald-300 border border-slate-700">Correct (${totalCorrect})</button>
+            </div>
+          </div>
+
+          <div id="exam-review-list" class="space-y-4">
+            ${examState.questions.map((q, idx) => {
+              const wasAnswered = q.selectedOptionIndex !== null;
+              const userOpt = wasAnswered ? q.shuffledOptions[q.selectedOptionIndex] : null;
+              const isCorrect = Boolean(userOpt?.isCorrect);
+              const correctOpt = q.shuffledOptions.find(o => o.isCorrect);
+
+              const statusTag = isCorrect
+                ? `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">✓ Correct</span>`
+                : (wasAnswered
+                    ? `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">✗ Incorrect</span>`
+                    : `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold bg-slate-800 text-slate-300 border border-slate-600">— Unanswered</span>`);
+
+              const reviewStatusAttr = isCorrect ? 'correct' : 'wrong';
+
+              return `
+                <div data-review-status="${reviewStatusAttr}" class="bg-slate-900/95 border ${isCorrect ? 'border-emerald-500/30' : 'border-rose-500/40'} rounded-xl p-4 sm:p-5 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-mono text-xs font-black text-indigo-400">Q${idx + 1}</span>
+                      <span class="text-[10px] px-2 py-0.5 rounded font-bold uppercase ${q.badgeClass}">${q.moduleId} • Topic ${q.topicId}</span>
+                      <span class="text-xs text-slate-400">${q.topicTitle.replace(/^[0-9.]+\s*/, '')}</span>
+                    </div>
+                    ${statusTag}
+                  </div>
+
+                  <div class="text-sm font-semibold text-slate-100 leading-relaxed">${q.question}</div>
+
+                  <div class="grid gap-2 sm:grid-cols-2 text-xs">
+                    <div class="p-3 rounded-lg border ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : (wasAnswered ? 'bg-rose-950/40 border-rose-500/40 text-rose-200' : 'bg-slate-950 border-slate-800 text-slate-400')}">
+                      <div class="font-bold uppercase text-[10px] opacity-80 mb-1">Your Answer:</div>
+                      <div>${wasAnswered ? userOpt.text : 'No answer selected'}</div>
+                    </div>
+                    <div class="p-3 rounded-lg border bg-emerald-950/30 border-emerald-500/40 text-emerald-200">
+                      <div class="font-bold uppercase text-[10px] opacity-80 mb-1">Correct Answer:</div>
+                      <div>${correctOpt ? correctOpt.text : ''}</div>
+                    </div>
+                  </div>
+
+                  <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-3.5 text-xs sm:text-sm text-slate-200 space-y-1.5 leading-relaxed">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Worked Solution:</div>
+                    ${q.explanation}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    renderMath(container);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function filterExamReview(filterType) {
+    ['all', 'wrong', 'correct'].forEach(code => {
+      const btn = document.getElementById(`rev-filter-${code}`);
+      if (!btn) return;
+      btn.className = (code === filterType)
+        ? 'px-2.5 py-1 rounded-lg font-bold bg-indigo-600 text-white'
+        : 'px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-700';
+    });
+
+    const cards = document.querySelectorAll('#exam-review-list [data-review-status]');
+    cards.forEach(card => {
+      const status = card.getAttribute('data-review-status');
+      if (filterType === 'all' || status === filterType) {
+        card.classList.remove('hidden');
+      } else {
+        card.classList.add('hidden');
+      }
+    });
+  }
+
+  // =========================================================================
   // QUIZ RENDERING & DYNAMIC MASTERY FEEDBACK
   // =========================================================================
   function shuffleArray(array) {
@@ -885,6 +1695,8 @@ const App = (function () {
   }
 
   function renderQuizQuestion() {
+    mountScratchpad('practice-scratchpad-slot');
+
     const q = quizQuestions[currentQuizIndex];
     const activeTopicId = q.topicId || state.currentTopicId;
     const topic = CurriculumModule.getTopicById(activeTopicId);
@@ -1085,7 +1897,21 @@ const App = (function () {
     nextQuestion,
     showSpacedLearning,
     startSpacedSession,
+    showMockExamSetup,
+    selectExamLevel,
+    startMockExam,
+    getExamIndex,
+    goToExamQuestion,
+    selectExamOption,
+    confirmSubmitExam,
+    abandonExamToDirectory,
+    filterExamReview,
+    getCurrentTopicLabel,
     toggleTheme,
     renderMath
   };
 })();
+// Top-level consts are NOT window properties, so expose the module explicitly:
+// app.js guards Scratchpad calls with `window.Scratchpad`, and scratchpad.js
+// reads `window.App` — without these lines the scratchpad never initialises.
+window.App = App;

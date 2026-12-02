@@ -1,12 +1,13 @@
 /**
  * scratchpad.js - True Infinite Viewport-Locked Canvas Scratchpad
  * Features:
+ * - High-resolution PNG export composited onto solid #090d16 chalkboard background
  * - Edge-to-edge drawable surface in both normal and Full-Screen modes
  * - ResizeObserver auto-fitting (never gets stuck at a small internal box size)
  * - 2D Camera Zoom (50% to 300%) & Pan (infinite space in all directions)
  * - Manual Zoom Slider, [−] / [+] Buttons, 100% Reset, Pan Toggle & Undo
  * - Two-finger pinch-to-zoom & two-finger pan on touchscreens
- * - Full-screen overlay with collapsible question HUD
+ * - Full-screen overlay with collapsible question HUD (supports Practice & Mock Exam)
  */
 const Scratchpad = (function () {
   let canvas, ctx;
@@ -22,7 +23,7 @@ const Scratchpad = (function () {
   let isQuestionVisible = true;
   let normalHeight = 360;
 
-  // Vector stroke storage so zooming/rotating never clips or blurs work
+  // Vector stroke storage so zooming/rotating/exporting never clips or blurs work
   let strokes = [];
   let currentStroke = null;
   let strokeStartTime = 0;
@@ -154,7 +155,6 @@ const Scratchpad = (function () {
     setupEvents();
   }
 
-  // Matches the internal canvas pixel resolution to 100% of the visible wrapper
   function syncViewportSize() {
     if (!canvas || !scrollContainer) return;
 
@@ -170,7 +170,6 @@ const Scratchpad = (function () {
     const cssW = Math.floor(rect.width);
     const cssH = Math.floor(rect.height);
 
-    // If tab is currently hidden (0x0), wait until visible
     if (cssW < 10 || cssH < 10) return;
 
     const dpr = window.devicePixelRatio || 1;
@@ -186,58 +185,54 @@ const Scratchpad = (function () {
     renderAll();
   }
 
-  // Redraws all vector strokes through the 2D Camera matrix (Zoom + Pan)
   function renderAll() {
     if (!canvas || !ctx) return;
     const dpr = window.devicePixelRatio || 1;
 
-    // 1. Clear full physical viewport
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.restore();
 
-    // 2. Apply Camera Transform (Zoom & Pan)
     ctx.save();
     ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * panX, dpr * panY);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
     for (let i = 0; i < strokes.length; i++) {
-      drawSingleStroke(strokes[i]);
+      drawSingleStroke(ctx, strokes[i], zoom);
     }
     if (currentStroke) {
-      drawSingleStroke(currentStroke);
+      drawSingleStroke(ctx, currentStroke, zoom);
     }
 
     ctx.restore();
   }
 
-  function drawSingleStroke(s) {
+  function drawSingleStroke(targetCtx, s, activeZoom = 1.0) {
     if (!s || s.points.length === 0) return;
-    ctx.beginPath();
+    targetCtx.beginPath();
     if (s.tool === 'eraser') {
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.lineWidth = 24 / zoom; // Keep eraser size comfortable at any zoom
+      targetCtx.globalCompositeOperation = 'destination-out';
+      targetCtx.lineWidth = 24 / activeZoom;
     } else {
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = 2.4;
+      targetCtx.globalCompositeOperation = 'source-over';
+      targetCtx.strokeStyle = s.color;
+      targetCtx.lineWidth = 2.4;
     }
 
     const pts = s.points;
-    ctx.moveTo(pts[0].x, pts[0].y);
+    targetCtx.moveTo(pts[0].x, pts[0].y);
     if (pts.length === 1) {
-      ctx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
+      targetCtx.lineTo(pts[0].x + 0.1, pts[0].y + 0.1);
     } else {
       for (let i = 1; i < pts.length; i++) {
-        ctx.lineTo(pts[i].x, pts[i].y);
+        targetCtx.lineTo(pts[i].x, pts[i].y);
       }
     }
-    ctx.stroke();
+    targetCtx.stroke();
   }
 
-  // Converts screen touch/mouse coordinates into infinite world coordinates
   function getWorldPos(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
     const screenX = clientX - r.left;
@@ -314,11 +309,158 @@ const Scratchpad = (function () {
     }
   }
 
+  function getStrokes() {
+    return strokes.map(s => ({
+      tool: s.tool,
+      color: s.color,
+      points: s.points.map(p => ({ x: p.x, y: p.y }))
+    }));
+  }
+
+  function setStrokes(savedStrokes) {
+    strokes = Array.isArray(savedStrokes)
+      ? savedStrokes.map(s => ({
+          tool: s.tool,
+          color: s.color,
+          points: s.points.map(p => ({ x: p.x, y: p.y }))
+        }))
+      : [];
+    currentStroke = null;
+    panX = 0;
+    panY = 0;
+    zoom = 1.0;
+    updateZoomUI();
+    renderAll();
+  }
+
+  // =========================================================================
+  // PNG EXPORT (Composites vector ink onto solid #090d16 dark chalkboard)
+  // =========================================================================
+  function getExportFilename() {
+    const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+    let rawLabel = 'scratchpad';
+
+    if (window.App && typeof window.App.getCurrentTopicLabel === 'function') {
+      rawLabel = window.App.getCurrentTopicLabel() || rawLabel;
+    } else {
+      const titleEl = document.getElementById('exam-topic-title') || document.getElementById('quiz-topic-title');
+      if (titleEl && titleEl.innerText) {
+        rawLabel = titleEl.innerText.split('(')[0].trim();
+      }
+    }
+
+    const slug = rawLabel
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'notes';
+
+    return `eng-maths-${slug}-${today}.png`;
+  }
+
+  function exportPNG() {
+    if (!canvas) return;
+    const dpr = Math.max(window.devicePixelRatio || 1, 2); // High-res at least 2x
+    const rect = canvas.getBoundingClientRect();
+    const viewW = Math.max(Math.floor(rect.width), 600);
+    const viewH = Math.max(Math.floor(rect.height), 360);
+
+    // Determine bounding box covering all strokes (or current viewport if blank)
+    let minX = 0;
+    let minY = 0;
+    let maxX = viewW;
+    let maxY = viewH;
+
+    let hasAnyPoints = false;
+    strokes.forEach(s => {
+      if (s.tool === 'eraser') return;
+      s.points.forEach(p => {
+        if (!hasAnyPoints) {
+          minX = p.x;
+          maxX = p.x;
+          minY = p.y;
+          maxY = p.y;
+          hasAnyPoints = true;
+        } else {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+      });
+    });
+
+    const pad = 36;
+    if (hasAnyPoints) {
+      minX = Math.min(0, Math.floor(minX - pad));
+      minY = Math.min(0, Math.floor(minY - pad));
+      maxX = Math.max(viewW, Math.ceil(maxX + pad));
+      maxY = Math.max(viewH, Math.ceil(maxY + pad));
+    }
+
+    const exportW = Math.max(400, maxX - minX);
+    const exportH = Math.max(260, maxY - minY);
+
+    // 1. Render all strokes onto a transparent layer so eraser strokes cut cleanly
+    const inkLayer = document.createElement('canvas');
+    inkLayer.width = Math.floor(exportW * dpr);
+    inkLayer.height = Math.floor(exportH * dpr);
+    const inkCtx = inkLayer.getContext('2d');
+    inkCtx.setTransform(dpr, 0, 0, dpr, -minX * dpr, -minY * dpr);
+    inkCtx.lineCap = 'round';
+    inkCtx.lineJoin = 'round';
+
+    for (let i = 0; i < strokes.length; i++) {
+      drawSingleStroke(inkCtx, strokes[i], 1.0);
+    }
+
+    // 2. Composite onto solid dark chalkboard background (#090d16)
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = inkLayer.width;
+    outCanvas.height = inkLayer.height;
+    const outCtx = outCanvas.getContext('2d');
+
+    outCtx.fillStyle = '#090d16';
+    outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+    outCtx.drawImage(inkLayer, 0, 0);
+
+    // Subtle footer stamp with topic & date
+    const topicStamp = (window.App && typeof window.App.getCurrentTopicLabel === 'function')
+      ? window.App.getCurrentTopicLabel()
+      : 'Engineering Maths Masterclass';
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    outCtx.save();
+    outCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    outCtx.font = '600 11px system-ui, -apple-system, sans-serif';
+    outCtx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+    outCtx.textAlign = 'right';
+    outCtx.fillText(`${topicStamp} • ${dateStamp}`, exportW - 14, exportH - 12);
+    outCtx.restore();
+
+    // 3. Trigger download
+    const filename = getExportFilename();
+    const link = document.createElement('a');
+    link.download = filename;
+    link.href = outCanvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    // Brief visual confirmation on the Save PNG button
+    const saveBtn = document.getElementById('btn-save-png');
+    if (saveBtn) {
+      const originalHtml = saveBtn.innerHTML;
+      saveBtn.innerHTML = '✓ Saved!';
+      setTimeout(() => {
+        saveBtn.innerHTML = originalHtml;
+      }, 1300);
+    }
+  }
+
   function setupEvents() {
     if (canvas._hasEvents) return;
     canvas._hasEvents = true;
 
-    // Automatically resize the drawable surface whenever wrapper dimensions change
     if (window.ResizeObserver && scrollContainer && !resizeObserver) {
       resizeObserver = new ResizeObserver(() => {
         syncViewportSize();
@@ -348,7 +490,6 @@ const Scratchpad = (function () {
           renderAll();
         }
       } else if (e.touches.length >= 2) {
-        // Second finger touched down: discard accidental tap dot & start pinch/pan
         if (isDrawing && currentStroke && (Date.now() - strokeStartTime < 300)) {
           currentStroke = null;
         } else if (isDrawing && currentStroke) {
@@ -493,7 +634,6 @@ const Scratchpad = (function () {
       isPanning = false;
     });
 
-    // Trackpad pinch & Mouse Wheel support
     if (scrollContainer) {
       scrollContainer.addEventListener('wheel', (e) => {
         e.preventDefault();
@@ -501,7 +641,6 @@ const Scratchpad = (function () {
           const delta = e.deltaY < 0 ? 0.15 : -0.15;
           setZoom(zoom + delta, e.clientX, e.clientY);
         } else {
-          // Two-finger trackpad scroll or mouse wheel pans the infinite board
           panX -= e.deltaX;
           panY -= e.deltaY;
           renderAll();
@@ -524,7 +663,6 @@ const Scratchpad = (function () {
     }
   }
 
-  // "+ Space" shifts the canvas upward to give fresh writing room at the bottom
   function extendHeight(extra = 300) {
     if (!isFullScreen) {
       normalHeight += 220;
@@ -574,9 +712,18 @@ const Scratchpad = (function () {
   }
 
   function syncQuestionContent() {
-    const qSource = document.getElementById('quiz-question');
-    const stepSource = document.getElementById('quiz-step-indicator');
-    const topicSource = document.getElementById('quiz-topic-title');
+    const examView = document.getElementById('view-exam');
+    const isExamVisible = examView && !examView.classList.contains('hidden') && document.getElementById('exam-question');
+
+    const qSource = isExamVisible
+      ? document.getElementById('exam-question')
+      : document.getElementById('quiz-question');
+    const stepSource = isExamVisible
+      ? document.getElementById('exam-step-indicator')
+      : document.getElementById('quiz-step-indicator');
+    const topicSource = isExamVisible
+      ? document.getElementById('exam-topic-title')
+      : document.getElementById('quiz-topic-title');
 
     const indTarget = document.getElementById('scratchpad-fs-q-indicator');
     const topicTarget = document.getElementById('scratchpad-fs-q-topic');
@@ -643,9 +790,14 @@ const Scratchpad = (function () {
       }
     }
 
-    // Immediate sync + fallback frame sync
     syncViewportSize();
     requestAnimationFrame(syncViewportSize);
+  }
+
+  function exitFullScreenIfActive() {
+    if (isFullScreen) {
+      toggleFullScreen();
+    }
   }
 
   return {
@@ -654,7 +806,11 @@ const Scratchpad = (function () {
     extendHeight,
     clear,
     undo,
+    exportPNG,
+    getStrokes,
+    setStrokes,
     toggleFullScreen,
+    exitFullScreenIfActive,
     toggleQuestion,
     setZoom,
     zoomBy,
@@ -662,3 +818,7 @@ const Scratchpad = (function () {
     togglePanMode
   };
 })();
+// Top-level consts are NOT window properties, so expose the module explicitly:
+// app.js guards Scratchpad calls with `window.Scratchpad` — without this line
+// Scratchpad.init() is never called and drawing / PNG export never work.
+window.Scratchpad = Scratchpad;
