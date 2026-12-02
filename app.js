@@ -1,8 +1,8 @@
 /**
  * app.js - Main Application Controller
  * Includes Dynamic Mastery Bars, Spaced Learning, Timed HNC Mock Exam Mode,
- * Free-Text Exam Input Mode, Switchable Module Colours,
- * and Lighter Highlighting (#283852 vs #1b2637) for Last Active Module
+ * Free-Text Exam Input Mode, Dynamic Circuit & Waveform Visualisers,
+ * Switchable Module Colours, and Lighter Highlighting (#283852 vs #1b2637) for Last Active Module
  */
 const App = (function () {
   let state = StorageModule.loadState();
@@ -740,6 +740,9 @@ const App = (function () {
             <div class="text-sm text-slate-200 leading-relaxed space-y-1.5 pt-1">${topic.step4}</div>
           </div>
 
+          <!-- DYNAMIC CIRCUIT / WAVEFORM DIAGRAM (Auto-hides if non-circuit topic) -->
+          <div id="lesson-visualiser-slot" class="hidden"></div>
+
           <!-- Bottom Action Bar -->
           <div class="pt-4 border-t border-slate-700 flex flex-col sm:flex-row justify-between items-center gap-3">
             <div class="flex gap-2 w-full sm:w-auto">
@@ -752,6 +755,12 @@ const App = (function () {
           </div>
         </div>
       `;
+
+      const lessonVisSlot = document.getElementById('lesson-visualiser-slot');
+      if (lessonVisSlot && window.VisualsModule && typeof VisualsModule.renderForLesson === 'function') {
+        VisualsModule.renderForLesson(topic, lessonVisSlot);
+      }
+
       renderMath(lessonContainer);
     }
 
@@ -1189,8 +1198,13 @@ const App = (function () {
             <span id="exam-topic-title" class="text-xs text-slate-300 font-medium"></span>
           </div>
 
-          <!-- Question Prompt -->
-          <div id="exam-question" class="text-base sm:text-lg font-semibold text-slate-100 leading-relaxed bg-slate-900/60 p-4 rounded-xl border border-slate-700/80"></div>
+          <!-- Question Prompt + Dynamic Visualiser -->
+          <div id="exam-prompt-row" class="grid grid-cols-1 gap-4 items-stretch">
+            <div id="exam-prompt-box" class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 flex items-center">
+              <div id="exam-question" class="text-base sm:text-lg font-semibold text-slate-100 leading-relaxed w-full"></div>
+            </div>
+            <div id="exam-visualiser-slot" class="hidden"></div>
+          </div>
 
           <!-- SCRATCHPAD SLOT (Shared whiteboard with PNG export & fullscreen) -->
           <div id="exam-scratchpad-slot"></div>
@@ -1361,6 +1375,27 @@ const App = (function () {
 
     const qEl = document.getElementById('exam-question');
     if (qEl) qEl.innerHTML = q.question;
+
+    // Render SVG diagram alongside question if applicable
+    const examPromptRow = document.getElementById('exam-prompt-row');
+    const examPromptBox = document.getElementById('exam-prompt-box');
+    const examVisSlot = document.getElementById('exam-visualiser-slot');
+    const topicObj = CurriculumModule.getTopicById(q.topicId);
+    const hasExamDiagram = (examVisSlot && window.VisualsModule && typeof VisualsModule.renderForQuestion === 'function')
+      ? VisualsModule.renderForQuestion(q, topicObj, examVisSlot)
+      : false;
+
+    if (examPromptRow && examPromptBox && examVisSlot) {
+      if (hasExamDiagram) {
+        examPromptRow.className = 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch';
+        examPromptBox.className = 'lg:col-span-7 bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 flex items-center';
+        examVisSlot.className = 'lg:col-span-5';
+      } else {
+        examPromptRow.className = 'grid grid-cols-1 gap-4 items-stretch';
+        examPromptBox.className = 'bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 flex items-center';
+        examVisSlot.className = 'hidden';
+      }
+    }
 
     const optionsEl = document.getElementById('exam-options');
     if (optionsEl) {
@@ -1975,6 +2010,26 @@ const App = (function () {
 
     const qEl = document.getElementById('quiz-question');
     if (qEl) qEl.innerHTML = q.question;
+
+    // Render SVG diagram alongside question if applicable
+    const promptRow = document.getElementById('quiz-prompt-row');
+    const promptBox = document.getElementById('quiz-prompt-box');
+    const visSlot = document.getElementById('quiz-visualiser-slot');
+    const hasDiagram = (visSlot && window.VisualsModule && typeof VisualsModule.renderForQuestion === 'function')
+      ? VisualsModule.renderForQuestion(q, topic, visSlot)
+      : false;
+
+    if (promptRow && promptBox && visSlot) {
+      if (hasDiagram) {
+        promptRow.className = 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch';
+        promptBox.className = 'lg:col-span-7 bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 space-y-3 flex flex-col justify-between';
+        visSlot.className = 'lg:col-span-5';
+      } else {
+        promptRow.className = 'grid grid-cols-1 gap-4 items-stretch';
+        promptBox.className = 'bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 space-y-3 flex flex-col justify-between';
+        visSlot.className = 'hidden';
+      }
+    }
 
     const shuffled = shuffleArray(q.options);
     const optionsContainer = document.getElementById('quiz-options');
