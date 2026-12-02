@@ -9,6 +9,8 @@ const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const LOCAL_PRECACHE_URLS = [
   './index.html',
   './manifest.json',
+  './Lighting_Low.png',
+  './Lighting_High.png',
   './storage.js?v=8',
   './units.js?v=8',
   './formula.js?v=8',
