@@ -1,0 +1,31 @@
+{
+  "background_color": "#0f172a",
+  "description": "Level 3 Bridging (L3E-B1) & Level 4 HNC Electrical Engineering Mathematics",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "purpose": "any maskable",
+      "sizes": "any",
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Crect x='36' y='36' width='440' height='440' rx='88' fill='%234f46e5'/%3E%3Cpath d='M286 96L144 284h104l-22 132 142-188H264l22-132z' fill='%23facc15'/%3E%3C/svg%3E",
+      "type": "image/svg+xml"
+    }
+  ],
+  "name": "Engineering Maths Masterclass",
+  "orientation": "any",
+  "scope": "./",
+  "short_name": "Eng Maths",
+  "start_url": "./index.html",
+  "theme_color": "#0f172a"
+}
