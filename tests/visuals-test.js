@@ -48,10 +48,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   App.selectTopicById('5.3', true);
   await sleep(500);
   check('lesson 5.3 (Series RLC) shows a diagram', slotHasDiagram('lesson-visualiser-slot'), $('lesson-visualiser-slot') ? $('lesson-visualiser-slot').innerHTML.slice(0, 120) : 'slot missing');
+  check('lesson 5.3 legend explains the diagram in plain English', $('lesson-visualiser-slot').textContent.includes('What this shows') && $('lesson-visualiser-slot').textContent.includes('impedance'));
 
   App.selectTopicById('9.1', true);
   await sleep(500);
   check('lesson 9.1 (RC transients) shows a diagram', slotHasDiagram('lesson-visualiser-slot'));
+  check('lesson 9.1 legend explains the time constant', $('lesson-visualiser-slot').textContent.includes('What this shows') && $('lesson-visualiser-slot').textContent.includes('time constant'));
 
   App.selectTopicById('6.1', true);
   await sleep(500);
@@ -61,12 +63,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   App.selectTopicById('5.3', true);
   await sleep(500);
   let quizDiagrams = 0;
+  let quizLegends = 0;
   for (let i = 0; i < 10; i++) {
     await sleep(250);
-    if (slotHasDiagram('quiz-visualiser-slot')) quizDiagrams++;
+    if (slotHasDiagram('quiz-visualiser-slot')) {
+      quizDiagrams++;
+      if ($('quiz-visualiser-slot').textContent.includes('What this shows')) quizLegends++;
+    }
     App.nextQuestion();
   }
   check('quiz on 5.3 renders a diagram on at least one question', quizDiagrams >= 1, 'saw ' + quizDiagrams + ' of 10');
+  check('quiz diagrams carry the plain-English legend', quizLegends >= 1, 'saw ' + quizLegends + ' legends');
 
   App.selectTopicById('6.1', true);
   await sleep(500);

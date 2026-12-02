@@ -341,7 +341,8 @@ const VisualsModule = (function () {
       ((p.resistors.length > 0 && (p.capacitors.length > 0 || p.inductors.length > 0)) || p.tau !== null);
 
     if (isTransient) {
-      return renderTransientSVG(p);
+      const d1 = renderTransientSVG(p);
+      return d1 ? { ...d1, kind: 'transient' } : null;
     }
 
     // 2. AC POWER TRIANGLE (P, Q, S, PF)
@@ -351,7 +352,8 @@ const VisualsModule = (function () {
       /(power triangle|apparent power|reactive power|power factor)/i.test(p.clean);
 
     if (isPowerTriangle) {
-      return renderPowerTriangleSVG(p);
+      const d2 = renderPowerTriangleSVG(p);
+      return d2 ? { ...d2, kind: 'power' } : null;
     }
 
     // 3. IMPEDANCE TRIANGLE (R, X, Z)
@@ -364,7 +366,8 @@ const VisualsModule = (function () {
     // If physical L & C components are given without pre-computed XL/XC, draw the RLC circuit schematic instead
     const hasPhysicalRLC = p.inductors.length > 0 || p.capacitors.length > 0;
     if (hasReactanceOrComplex && !hasPhysicalRLC) {
-      return renderImpedanceTriangleSVG(p);
+      const d3 = renderImpedanceTriangleSVG(p);
+      return d3 ? { ...d3, kind: 'impedance' } : null;
     }
 
     // 4. SINUSOIDAL PHASE-SHIFT WAVEFORM PLOT
@@ -373,7 +376,8 @@ const VisualsModule = (function () {
       /(sinusoid|waveform|instantaneous|angular velocity|periodic time|phase shift|phase difference|rms)/i.test(p.clean);
 
     if (isWaveform && (p.hasSinExpr || p.voltages.length > 0 || p.currents.length > 0 || p.frequencies.length > 0 || p.omega !== null)) {
-      return renderSinusoidSVG(p);
+      const d4 = renderSinusoidSVG(p);
+      return d4 ? { ...d4, kind: 'sinusoid' } : null;
     }
 
     // 5. SERIES / PARALLEL RLC (OR RESISTIVE) CIRCUIT SCHEMATIC
@@ -381,7 +385,8 @@ const VisualsModule = (function () {
       p.resistors.length > 0 || p.inductors.length > 0 || p.capacitors.length > 0;
 
     if (hasCircuitComponents) {
-      return renderCircuitSchematicSVG(p);
+      const d5 = renderCircuitSchematicSVG(p);
+      return d5 ? { ...d5, kind: 'schematic' } : null;
     }
 
     return null;
@@ -946,7 +951,38 @@ const VisualsModule = (function () {
   // =========================================================================
   // PUBLIC RENDERERS FOR QUIZ CARDS & LESSON VIEW
   // =========================================================================
-  function renderCardHTML(diagram, badgeText = 'Live Parameter Visualiser') {
+
+  // =========================================================================
+  // PLAIN-ENGLISH LEGEND (Sasha is studying for a Level 4 HNC with no prior
+  // electrical background: every diagram explains itself — what each symbol
+  // is, what it does, and what the picture is for — in plain words.)
+  // =========================================================================
+  function buildLegend(p, kind) {
+    if (!p || !kind) return '';
+    const lines = [];
+    if (kind === 'schematic') {
+      const isAC = Boolean(p.frequencies.length > 0 || p.inductors.length > 0 || p.capacitors.length > 0 || p.xl || p.xc || /\bAC\b/i.test(p.clean));
+      lines.push('One loop of wire. The circle is the power supply — it pushes current around the loop.' + (isAC ? ' The wavy line inside it means AC: the current flows back and forth.' : ' This is a DC supply: the current flows one way round the loop.'));
+      if (p.resistors.length > 0) lines.push('R is a resistor: it slows the current down and turns energy into heat.');
+      if (p.inductors.length > 0 || p.xl) lines.push('L is an inductor: a coil of wire that stores energy as a magnetic field.');
+      if (p.capacitors.length > 0 || p.xc) lines.push('C is a capacitor: two plates that store electric charge.');
+      lines.push(p.isParallel
+        ? 'The parts are in parallel — side by side, so every part gets the same voltage.'
+        : 'The parts are in series — one after another in the same loop, so the same current flows through every part.');
+    } else if (kind === 'impedance') {
+      lines.push('The circuit boiled down to one triangle. The flat side (R) is the resistance. The upright side (X) is the reactance — the extra push-back from the coils and capacitors. The sloping side (Z) is the impedance: the total opposition to the current. The angle (\u03b8) tells you whether the current lags behind or leads the voltage.');
+    } else if (kind === 'power') {
+      lines.push('Three kinds of power. P is the real power that does the useful work, in watts. Q is the reactive power that sloshes back and forth without doing work, in VAR. S is the apparent power — the total the supply has to deliver, in VA. Power factor is P \u00f7 S: how much of what the supply delivers actually does useful work.');
+    } else if (kind === 'sinusoid') {
+      lines.push('Voltage and current drawn as waves over time. Where the two waves do not line up, the gap between them is the phase shift — it tells you the current is lagging behind or leading the voltage.');
+    } else if (kind === 'transient') {
+      lines.push('What happens just after a switch moves. The curve is the voltage (or current) rising or falling over time. \u03c4 (tau) is the time constant — roughly how long it takes to get about two-thirds (63%) of the way to its final value.');
+    }
+    if (lines.length === 0) return '';
+    return lines.join(' ');
+  }
+
+  function renderCardHTML(diagram, badgeText = 'Live Parameter Visualiser', legendHtml = '') {
     return `
       <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex flex-col justify-between space-y-2 h-full">
         <div class="flex items-center justify-between gap-2">
@@ -959,6 +995,7 @@ const VisualsModule = (function () {
         <div class="w-full overflow-hidden rounded-lg border border-slate-800/80">
           ${diagram.svg}
         </div>
+        ${legendHtml ? `<div class="pt-2 mt-1 border-t border-slate-800 text-xs text-slate-400 leading-relaxed"><span class="font-bold text-slate-300">What this shows: </span>${legendHtml}</div>` : ''}
       </div>
     `;
   }
@@ -981,7 +1018,7 @@ const VisualsModule = (function () {
       return false;
     }
 
-    containerEl.innerHTML = renderCardHTML(diagram, 'Question Values');
+    containerEl.innerHTML = renderCardHTML(diagram, 'Question Values', buildLegend(params, diagram.kind));
     containerEl.classList.remove('hidden');
     return true;
   }
@@ -1004,7 +1041,7 @@ const VisualsModule = (function () {
       return false;
     }
 
-    containerEl.innerHTML = renderCardHTML(diagram, 'Worked Example Diagram');
+    containerEl.innerHTML = renderCardHTML(diagram, 'Worked Example Diagram', buildLegend(params, diagram.kind));
     containerEl.classList.remove('hidden');
     return true;
   }
