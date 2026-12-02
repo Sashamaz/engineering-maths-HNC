@@ -5,14 +5,14 @@
 const StorageModule = (function () {
   const PREFIX = 'eng_math_v4_';
 
-  // REPLACE THESE KEYS WITH YOUR FIREBASE WEB CONFIG
+  // Firebase web config for engineering-maths-app-2195f
   const firebaseConfig = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT_ID.appspot.com",
-    messagingSenderId: "YOUR_SENDER_ID",
-    appId: "YOUR_APP_ID"
+    apiKey: "AIzaSyBnXPu09Wwjl-K5ExmIBIua1KxrwTb2wD0",
+    authDomain: "engineering-maths-app-2195f.firebaseapp.com",
+    projectId: "engineering-maths-app-2195f",
+    storageBucket: "engineering-maths-app-2195f.firebasestorage.app",
+    messagingSenderId: "11950892124",
+    appId: "1:11950892124:web:95d02b7763a7c68c4b3299"
   };
 
   let db = null;
