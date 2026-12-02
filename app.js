@@ -1822,6 +1822,8 @@ const App = (function () {
 
     const correctOpt = q.options.find(o => o.isCorrect);
     const parsedExpected = correctOpt ? parseEngineeringValue(correctOpt.text) : null;
+    const fallbackMsg = document.getElementById('quiz-numeric-fallback');
+    const inputRow = document.getElementById('quiz-numeric-input-row');
 
     if (!examInputMode) {
       optionsContainer.classList.remove('hidden');
@@ -1830,17 +1832,24 @@ const App = (function () {
       return;
     }
 
-    // Exam Input Mode is ON: fall back to multiple-choice if options cannot be parsed as numbers
+    // Exam Input Mode is ON: fall back to multiple-choice if options cannot be parsed as numbers.
+    // Show the box with a plain explanation instead of silently leaving the
+    // options visible — otherwise the toggle looks like it does nothing.
     if (!parsedExpected) {
       optionsContainer.classList.remove('hidden');
-      numericBox.classList.add('hidden');
+      numericBox.classList.remove('hidden');
+      inputRow?.classList.add('hidden');
+      fallbackMsg?.classList.remove('hidden');
       fallbackBadge?.classList.remove('hidden');
+      if (unitHint) unitHint.innerText = '';
       return;
     }
 
     // Valid numeric question: hide A/B/C/D buttons and show numeric entry + SI prefix selector
     optionsContainer.classList.add('hidden');
     numericBox.classList.remove('hidden');
+    inputRow?.classList.remove('hidden');
+    fallbackMsg?.classList.add('hidden');
     fallbackBadge?.classList.add('hidden');
 
     if (unitHint) {

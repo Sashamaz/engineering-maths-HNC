@@ -248,7 +248,10 @@
               </label>
               <span id="quiz-expected-unit-hint" class="text-[11px] font-mono text-slate-400"></span>
             </div>
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div id="quiz-numeric-fallback" class="hidden text-sm text-amber-200 bg-amber-950/40 border border-amber-500/40 rounded-xl px-3.5 py-3 leading-relaxed">
+              This question asks for more than one value, so it stays multiple-choice. Exam Input works on single-answer questions — try another question or topic.
+            </div>
+            <div id="quiz-numeric-input-row" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <input
                 type="number"
                 step="any"
@@ -309,7 +312,7 @@
   <script src="formula.js?v=8" defer></script>
   <script src="scratchpad.js?v=9" defer></script>
   <script src="curriculum.js?v=8" defer></script>
-  <script src="app.js?v=12" defer></script>
+  <script src="app.js?v=13" defer></script>
 
   <script>
     if ('serviceWorker' in navigator) {
