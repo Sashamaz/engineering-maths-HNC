@@ -54,6 +54,9 @@
       </div>
       
       <div class="flex items-center space-x-1.5 sm:space-x-2">
+        <button id="btn-theme-toggle" onclick="App.toggleTheme()" class="bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-500/50 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition">
+          <span>🎨</span> <span class="hidden lg:inline">Module Colours</span>
+        </button>
         <button onclick="App.showSpacedLearning()" class="bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative">
           <span>🧠</span> <span class="hidden sm:inline">Spaced Learning</span>
           <span id="spaced-due-badge" class="hidden bg-amber-500 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full">0</span>
@@ -151,11 +154,12 @@
 
       <!-- PRACTICE CONTENT CONTAINER -->
       <div id="practice-content" class="hidden space-y-6">
-        <div class="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5">
+        <div id="quiz-card-container" class="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5">
           <!-- Quiz Progress & Live Mastery Header -->
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-700 pb-3">
             <div class="space-y-1">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="quiz-module-pill" class="hidden"></span>
                 <span id="quiz-level-badge" class="text-[10px] px-2 py-0.5 rounded font-bold uppercase"></span>
                 <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider" id="quiz-step-indicator">Question 1 of 10</span>
               </div>
@@ -218,11 +222,11 @@
   <div id="unit-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden"></div>
 
   <!-- MODULAR JAVASCRIPT MODULES -->
-  <script src="storage.js?v=7"></script>
-  <script src="units.js?v=7"></script>
-  <script src="formula.js?v=7"></script>
-  <script src="scratchpad.js?v=7"></script>
-  <script src="curriculum.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="storage.js?v=8"></script>
+  <script src="units.js?v=8"></script>
+  <script src="formula.js?v=8"></script>
+  <script src="scratchpad.js?v=8"></script>
+  <script src="curriculum.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

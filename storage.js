@@ -1,5 +1,5 @@
 /**
- * storage.js - Hybrid Local & Firebase Cloud Sync Engine with Spaced Repetition Stats
+ * storage.js - Hybrid Local & Firebase Cloud Sync Engine with Spaced Repetition & Theme State
  */
 const StorageModule = (function () {
   const PREFIX = 'eng_math_v4_';
@@ -22,6 +22,7 @@ const StorageModule = (function () {
     currentTopicId: '0.1',
     currentTab: 'lesson',
     currentFilter: 'all',
+    theme: 'module', // 'classic' | 'module'
     totalCorrect: 0,
     totalAttempted: 0,
     completedTopics: {},
@@ -40,7 +41,6 @@ const StorageModule = (function () {
     console.warn("Firebase initialization skipped:", err);
   }
 
-  // Migrate legacy completedTopics scores into dynamic topicStats if needed
   function normalizeTopicStats(completedTopics, rawStats) {
     const stats = { ...(rawStats || {}) };
     const legacy = completedTopics || {};
@@ -72,6 +72,7 @@ const StorageModule = (function () {
         currentTopicId: localStorage.getItem(PREFIX + 'topicId') || defaultState.currentTopicId,
         currentTab: localStorage.getItem(PREFIX + 'tab') || defaultState.currentTab,
         currentFilter: localStorage.getItem(PREFIX + 'filter') || defaultState.currentFilter,
+        theme: localStorage.getItem(PREFIX + 'theme') || defaultState.theme,
         totalCorrect: parseInt(localStorage.getItem(PREFIX + 'correct') || '0', 10),
         totalAttempted: parseInt(localStorage.getItem(PREFIX + 'attempted') || '0', 10),
         completedTopics,
@@ -87,6 +88,7 @@ const StorageModule = (function () {
       localStorage.setItem(PREFIX + 'topicId', state.currentTopicId);
       localStorage.setItem(PREFIX + 'tab', state.currentTab);
       localStorage.setItem(PREFIX + 'filter', state.currentFilter);
+      localStorage.setItem(PREFIX + 'theme', state.theme || 'module');
       localStorage.setItem(PREFIX + 'correct', state.totalCorrect);
       localStorage.setItem(PREFIX + 'attempted', state.totalAttempted);
       localStorage.setItem(PREFIX + 'completed', JSON.stringify(state.completedTopics || {}));
@@ -113,7 +115,6 @@ const StorageModule = (function () {
       if (!merged[id]) {
         merged[id] = remote[id];
       } else {
-        // Keep whichever record has the most recent review timestamp
         const localTime = merged[id].lastReviewed || 0;
         const remoteTime = remote[id].lastReviewed || 0;
         if (remoteTime >= localTime) {
@@ -169,6 +170,7 @@ const StorageModule = (function () {
               currentTopicId: remoteData.currentTopicId || localData.currentTopicId,
               currentTab: remoteData.currentTab || localData.currentTab,
               currentFilter: remoteData.currentFilter || localData.currentFilter,
+              theme: remoteData.theme || localData.theme || 'module',
               totalCorrect: Math.max(remoteData.totalCorrect || 0, localData.totalCorrect || 0),
               totalAttempted: Math.max(remoteData.totalAttempted || 0, localData.totalAttempted || 0),
               completedTopics: mergedCompleted,

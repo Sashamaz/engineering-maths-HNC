@@ -1,6 +1,6 @@
 /**
  * app.js - Main Application Controller
- * Includes Dynamic Knowledge/Mastery Bars & Adaptive Spaced Learning Engine
+ * Includes Dynamic Mastery Bars, Spaced Learning & Switchable Module Colour Theme
  */
 const App = (function () {
   let state = StorageModule.loadState();
@@ -11,14 +11,147 @@ const App = (function () {
 
   const DAY_MS = 24 * 60 * 60 * 1000;
 
+  // =========================================================================
+  // 12-MODULE COLOUR PALETTE (Used when Theme = 'module')
+  // =========================================================================
+  const MODULE_PALETTES = {
+    M0: {
+      name: 'Sky',
+      cardBg: 'bg-sky-950/25',
+      border: 'border-sky-500/60',
+      topStripe: 'border-t-4 border-t-sky-500',
+      topicHover: 'hover:border-sky-400',
+      pill: 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
+      accentText: 'text-sky-400'
+    },
+    M1: {
+      name: 'Blue',
+      cardBg: 'bg-blue-950/25',
+      border: 'border-blue-500/60',
+      topStripe: 'border-t-4 border-t-blue-500',
+      topicHover: 'hover:border-blue-400',
+      pill: 'bg-blue-500/20 text-blue-300 border border-blue-500/40',
+      accentText: 'text-blue-400'
+    },
+    M2: {
+      name: 'Cyan',
+      cardBg: 'bg-cyan-950/25',
+      border: 'border-cyan-500/60',
+      topStripe: 'border-t-4 border-t-cyan-500',
+      topicHover: 'hover:border-cyan-400',
+      pill: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40',
+      accentText: 'text-cyan-400'
+    },
+    M3: {
+      name: 'Teal',
+      cardBg: 'bg-teal-950/25',
+      border: 'border-teal-500/60',
+      topStripe: 'border-t-4 border-t-teal-500',
+      topicHover: 'hover:border-teal-400',
+      pill: 'bg-teal-500/20 text-teal-300 border border-teal-500/40',
+      accentText: 'text-teal-400'
+    },
+    M4: {
+      name: 'Indigo',
+      cardBg: 'bg-indigo-950/30',
+      border: 'border-indigo-500/60',
+      topStripe: 'border-t-4 border-t-indigo-500',
+      topicHover: 'hover:border-indigo-400',
+      pill: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40',
+      accentText: 'text-indigo-400'
+    },
+    M5: {
+      name: 'Purple',
+      cardBg: 'bg-purple-950/25',
+      border: 'border-purple-500/60',
+      topStripe: 'border-t-4 border-t-purple-500',
+      topicHover: 'hover:border-purple-400',
+      pill: 'bg-purple-500/20 text-purple-300 border border-purple-500/40',
+      accentText: 'text-purple-400'
+    },
+    M6: {
+      name: 'Fuchsia',
+      cardBg: 'bg-fuchsia-950/25',
+      border: 'border-fuchsia-500/60',
+      topStripe: 'border-t-4 border-t-fuchsia-500',
+      topicHover: 'hover:border-fuchsia-400',
+      pill: 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40',
+      accentText: 'text-fuchsia-400'
+    },
+    M7: {
+      name: 'Emerald',
+      cardBg: 'bg-emerald-950/25',
+      border: 'border-emerald-500/60',
+      topStripe: 'border-t-4 border-t-emerald-500',
+      topicHover: 'hover:border-emerald-400',
+      pill: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+      accentText: 'text-emerald-400'
+    },
+    M8: {
+      name: 'Lime',
+      cardBg: 'bg-lime-950/25',
+      border: 'border-lime-500/60',
+      topStripe: 'border-t-4 border-t-lime-500',
+      topicHover: 'hover:border-lime-400',
+      pill: 'bg-lime-500/20 text-lime-300 border border-lime-500/40',
+      accentText: 'text-lime-400'
+    },
+    M9: {
+      name: 'Amber',
+      cardBg: 'bg-amber-950/25',
+      border: 'border-amber-500/60',
+      topStripe: 'border-t-4 border-t-amber-500',
+      topicHover: 'hover:border-amber-400',
+      pill: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+      accentText: 'text-amber-400'
+    },
+    M10: {
+      name: 'Orange',
+      cardBg: 'bg-orange-950/25',
+      border: 'border-orange-500/60',
+      topStripe: 'border-t-4 border-t-orange-500',
+      topicHover: 'hover:border-orange-400',
+      pill: 'bg-orange-500/20 text-orange-300 border border-orange-500/40',
+      accentText: 'text-orange-400'
+    },
+    M11: {
+      name: 'Rose',
+      cardBg: 'bg-rose-950/25',
+      border: 'border-rose-500/60',
+      topStripe: 'border-t-4 border-t-rose-500',
+      topicHover: 'hover:border-rose-400',
+      pill: 'bg-rose-500/20 text-rose-300 border border-rose-500/40',
+      accentText: 'text-rose-400'
+    }
+  };
+
+  const CLASSIC_PALETTE = {
+    name: 'Classic',
+    cardBg: 'bg-slate-800/90',
+    border: 'border-slate-700',
+    topStripe: '',
+    topicHover: 'hover:border-indigo-500',
+    pill: 'bg-slate-900 text-indigo-300 border border-slate-700',
+    accentText: 'text-indigo-400'
+  };
+
+  function isModuleTheme() {
+    return (state.theme || 'module') === 'module';
+  }
+
+  function getModulePalette(moduleId) {
+    if (!isModuleTheme()) return CLASSIC_PALETTE;
+    return MODULE_PALETTES[moduleId] || MODULE_PALETTES.M0;
+  }
+
   window.addEventListener('DOMContentLoaded', init);
 
   function init() {
     updateScoreDisplay();
     updateSpacedBadge();
+    updateThemeButtonUI();
     populateQuickTopicDropdown();
     filterCurriculum(state.currentFilter);
-
     updateResumeButton();
 
     const savedView = localStorage.getItem('eng_math_v4_view');
@@ -31,15 +164,108 @@ const App = (function () {
       showTopicList();
     }
 
-    // Cloud Sync Listener
     if (typeof StorageModule.initAuthWatcher === 'function') {
       StorageModule.initAuthWatcher((restoredState) => {
         state = restoredState;
         updateScoreDisplay();
         updateSpacedBadge();
+        updateThemeButtonUI();
         updateResumeButton();
-        filterCurriculum(state.currentFilter);
+        refreshCurrentViewTheme();
       });
+    }
+  }
+
+  // =========================================================================
+  // THEME TOGGLE & LIVE VIEW STYLING
+  // =========================================================================
+  function toggleTheme() {
+    state.theme = isModuleTheme() ? 'classic' : 'module';
+    StorageModule.saveState(state);
+    updateThemeButtonUI();
+    refreshCurrentViewTheme();
+  }
+
+  function updateThemeButtonUI() {
+    const btn = document.getElementById('btn-theme-toggle');
+    if (!btn) return;
+
+    if (isModuleTheme()) {
+      btn.innerHTML = `<span>🎨</span> <span class="hidden lg:inline">Module Colours</span>`;
+      btn.className = "bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-500/50 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-sm";
+      btn.title = "Active: Module Colour-Coded Theme (Click to switch to Classic Dark)";
+    } else {
+      btn.innerHTML = `<span>🌑</span> <span class="hidden lg:inline">Classic Dark</span>`;
+      btn.className = "bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition";
+      btn.title = "Active: Classic Dark Theme (Click to switch to Module Colours)";
+    }
+  }
+
+  function refreshCurrentViewTheme() {
+    const isTopicListVisible = !document.getElementById('view-topic-list')?.classList.contains('hidden');
+    const isSpacedVisible = !document.getElementById('view-spaced')?.classList.contains('hidden');
+    const isLessonViewVisible = !document.getElementById('view-lesson')?.classList.contains('hidden');
+
+    if (isTopicListVisible) {
+      filterCurriculum(state.currentFilter);
+    } else if (isSpacedVisible) {
+      showSpacedLearning();
+    } else if (isLessonViewVisible) {
+      // Update lesson and quiz containers in place without resetting active quiz or scratchpad
+      const currentQ = quizQuestions[currentQuizIndex];
+      const activeTopicId = (quizMode === 'spaced' && currentQ && currentQ.topicId)
+        ? currentQ.topicId
+        : state.currentTopicId;
+      const topic = CurriculumModule.getTopicById(activeTopicId);
+      applyLessonAndQuizTheme(topic);
+    }
+  }
+
+  function applyLessonAndQuizTheme(topic) {
+    const pal = getModulePalette(topic.moduleId);
+
+    // 1. Style Lesson Top Bar
+    const topBar = document.getElementById('lesson-top-bar');
+    if (topBar) {
+      // Preserve 'hidden' during mixed Spaced Learning sessions (top bar stays hidden there)
+      const hiddenSuffix = quizMode === 'spaced' ? ' hidden' : '';
+      topBar.className = isModuleTheme()
+        ? `bg-slate-900/95 p-3 rounded-xl border ${pal.border} ${pal.topStripe} flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 shadow-md transition-colors${hiddenSuffix}`
+        : `bg-slate-800/90 p-3 rounded-xl border border-slate-700 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3${hiddenSuffix}`;
+    }
+
+    // 2. Style Lesson Card Container
+    const lessonCard = document.getElementById('lesson-main-card');
+    if (lessonCard) {
+      lessonCard.className = isModuleTheme()
+        ? `bg-slate-800/95 p-5 sm:p-7 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-6 shadow-lg transition-colors`
+        : `bg-slate-800/90 p-5 sm:p-7 rounded-2xl border border-slate-700 space-y-6 shadow-lg`;
+    }
+
+    const lessonModLabel = document.getElementById('lesson-module-label');
+    if (lessonModLabel) {
+      lessonModLabel.className = isModuleTheme()
+        ? `text-xs font-bold px-2.5 py-0.5 rounded-md ${pal.pill}`
+        : `text-xs text-indigo-400 font-semibold`;
+    }
+
+    // 3. Style Practice Quiz Card Container
+    const quizCard = document.getElementById('quiz-card-container');
+    if (quizCard) {
+      quizCard.className = isModuleTheme()
+        ? `bg-slate-800/95 p-4 sm:p-6 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-5 shadow-lg transition-colors`
+        : `bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5`;
+    }
+
+    const quizModPill = document.getElementById('quiz-module-pill');
+    if (quizModPill) {
+      if (isModuleTheme()) {
+        quizModPill.innerText = `${topic.moduleId} • ${topic.moduleTitle.replace(/^Module \d+:\s*/, '')}`;
+        quizModPill.className = `text-[10px] px-2.5 py-0.5 rounded font-bold ${pal.pill}`;
+        quizModPill.classList.remove('hidden');
+      } else {
+        quizModPill.classList.add('hidden');
+      }
     }
   }
 
@@ -84,10 +310,8 @@ const App = (function () {
     if (isCorrect) {
       correct += 1;
       streak += 1;
-      // Dynamic gain: builds steadily towards 100%
       mastery = mastery === 0 ? 22 : Math.min(100, mastery + 15);
 
-      // Spaced repetition interval expansion
       if (streak === 1) {
         intervalDays = 1;
       } else if (streak === 2) {
@@ -96,7 +320,6 @@ const App = (function () {
         intervalDays = Math.min(60, Math.round(intervalDays * 2.1));
       }
     } else {
-      // Dynamic drop: failing reduces knowledge score and flags immediate review
       streak = 0;
       mastery = Math.max(5, Math.round(mastery * 0.72) - 8);
       intervalDays = 0;
@@ -114,7 +337,6 @@ const App = (function () {
       correct
     };
 
-    // Keep legacy summary synced
     state.completedTopics[topicId] = Math.round(mastery / 10);
 
     StorageModule.saveState(state);
@@ -197,7 +419,6 @@ const App = (function () {
         const weakness = 100 - (stats.mastery || 0);
         const brokenStreakBonus = stats.streak === 0 ? 25 : 0;
 
-        // Higher score = higher urgency in Spaced Learning
         const priority = (isDue ? 50 : 0) + (overdueDays * 15) + (weakness * 1.2) + brokenStreakBonus;
 
         return {
@@ -262,42 +483,58 @@ const App = (function () {
 
     const filteredMods = CurriculumModule.modules.filter(m => level === 'all' || m.levelCode === level);
 
-    container.innerHTML = filteredMods.map(mod => `
-      <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-md">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
-          <div>
-            <div class="flex items-center gap-2 mb-1">
-              <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ${mod.badgeClass}">${mod.levelLabel}</span>
-              <span class="text-xs text-slate-400 font-mono">${mod.topics.length} Individual Lessons</span>
+    container.innerHTML = filteredMods.map(mod => {
+      const pal = getModulePalette(mod.moduleId);
+      const modContainerClass = isModuleTheme()
+        ? `${pal.cardBg} bg-slate-800/80 border ${pal.border} ${pal.topStripe} rounded-2xl p-5 space-y-4 shadow-md transition-colors`
+        : `bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-md`;
+
+      const topicCardClass = isModuleTheme()
+        ? `bg-slate-900/95 hover:bg-slate-900 border border-slate-700/90 ${pal.topicHover} p-4 rounded-xl cursor-pointer transition flex flex-col justify-between group space-y-3`
+        : `bg-slate-900/90 hover:bg-slate-900 border border-slate-700/80 hover:border-indigo-500 p-4 rounded-xl cursor-pointer transition flex flex-col justify-between group space-y-3`;
+
+      const modPillHtml = isModuleTheme()
+        ? `<span class="text-[10px] px-2 py-0.5 rounded font-mono font-bold ${pal.pill}">${mod.moduleId}</span>`
+        : '';
+
+      return `
+        <div class="${modContainerClass}">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2 mb-1">
+                ${modPillHtml}
+                <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ${mod.badgeClass}">${mod.levelLabel}</span>
+                <span class="text-xs text-slate-400 font-mono">${mod.topics.length} Individual Lessons</span>
+              </div>
+              <h3 class="text-lg font-extrabold text-white">${mod.moduleTitle}</h3>
+              <p class="text-xs text-slate-400 mt-0.5">${mod.moduleDesc}</p>
             </div>
-            <h3 class="text-lg font-extrabold text-white">${mod.moduleTitle}</h3>
-            <p class="text-xs text-slate-400 mt-0.5">${mod.moduleDesc}</p>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            ${mod.topics.map(t => `
+              <div onclick="App.selectTopicById('${t.id}', true)" class="${topicCardClass}">
+                <div>
+                  <div class="flex justify-between items-center gap-1 mb-1.5">
+                    <span class="text-xs font-mono font-bold ${pal.accentText}">Topic ${t.id}</span>
+                    <span class="text-[10px] text-slate-500 font-mono">${getTopicStats(t.id).attempts} Qs</span>
+                  </div>
+                  <h4 class="font-bold text-sm text-slate-100 group-hover:text-white leading-snug">${t.title.replace(/^[0-9.]+\s*/, '')}</h4>
+                </div>
+
+                <div class="space-y-2.5 pt-2 border-t border-slate-800/80">
+                  ${renderMasteryBar(t.id, true)}
+                  <div class="flex justify-between items-center text-[11px] font-semibold ${pal.accentText} pt-0.5">
+                    <span>Open Lesson & Practice</span>
+                    <span class="group-hover:translate-x-1 transition-transform">→</span>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
           </div>
         </div>
-
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          ${mod.topics.map(t => `
-            <div onclick="App.selectTopicById('${t.id}', true)" class="bg-slate-900/90 hover:bg-slate-900 border border-slate-700/80 hover:border-indigo-500 p-4 rounded-xl cursor-pointer transition flex flex-col justify-between group space-y-3">
-              <div>
-                <div class="flex justify-between items-center gap-1 mb-1.5">
-                  <span class="text-xs font-mono font-bold text-indigo-400">Topic ${t.id}</span>
-                  <span class="text-[10px] text-slate-500 font-mono">${getTopicStats(t.id).attempts} Qs</span>
-                </div>
-                <h4 class="font-bold text-sm text-slate-100 group-hover:text-indigo-300 leading-snug">${t.title.replace(/^[0-9.]+\s*/, '')}</h4>
-              </div>
-
-              <div class="space-y-2.5 pt-2 border-t border-slate-800/80">
-                ${renderMasteryBar(t.id, true)}
-                <div class="flex justify-between items-center text-[11px] font-semibold text-indigo-400 pt-0.5">
-                  <span>Open Lesson & Practice</span>
-                  <span class="group-hover:translate-x-1 transition-transform">→</span>
-                </div>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    `).join('');
+      `;
+    }).join('');
 
     renderMath(container);
   }
@@ -319,6 +556,8 @@ const App = (function () {
   function selectTopicById(topicId, resetQuiz = true) {
     quizMode = 'topic';
     const topic = CurriculumModule.getTopicById(topicId);
+    const pal = getModulePalette(topic.moduleId);
+
     state.currentTopicId = topic.id;
     localStorage.setItem('eng_math_v4_view', 'lesson');
     StorageModule.saveState(state);
@@ -341,12 +580,12 @@ const App = (function () {
     const lessonContainer = document.getElementById('lesson-content');
     if (lessonContainer) {
       lessonContainer.innerHTML = `
-        <div class="bg-slate-800/90 p-5 sm:p-7 rounded-2xl border border-slate-700 space-y-6 shadow-lg">
+        <div id="lesson-main-card" class="bg-slate-800/90 p-5 sm:p-7 rounded-2xl border border-slate-700 space-y-6 shadow-lg">
           <div class="border-b border-slate-700 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ${topic.badgeClass}">${topic.levelLabel}</span>
-                <span class="text-xs text-indigo-400 font-semibold">${topic.moduleTitle}</span>
+                <span id="lesson-module-label" class="text-xs text-indigo-400 font-semibold">${topic.moduleTitle}</span>
               </div>
               <h2 class="text-xl sm:text-2xl font-black text-white">${topic.title}</h2>
             </div>
@@ -418,6 +657,7 @@ const App = (function () {
     }
 
     renderQuizQuestion();
+    applyLessonAndQuizTheme(topic);
   }
 
   function switchTab(tab, persist = true) {
@@ -487,7 +727,6 @@ const App = (function () {
 
     container.innerHTML = `
       <div class="space-y-6">
-        <!-- HEADER SUMMARY CARD -->
         <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-5 sm:p-6 space-y-5">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -504,7 +743,6 @@ const App = (function () {
             </button>
           </div>
 
-          <!-- METRICS ROW -->
           <div class="grid grid-cols-3 gap-3 pt-3 border-t border-slate-700/80 text-center">
             <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-800">
               <div class="text-lg sm:text-2xl font-black text-white">${learnedList.length}</div>
@@ -521,7 +759,6 @@ const App = (function () {
           </div>
         </div>
 
-        <!-- PRIORITIZED TOPIC QUEUE -->
         <div class="bg-slate-800/70 border border-slate-700 rounded-2xl p-5 space-y-4">
           <div class="flex justify-between items-center">
             <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-300">Spaced Repetition Priority Queue</h3>
@@ -529,16 +766,25 @@ const App = (function () {
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2">
-            ${learnedList.map((item, index) => {
+            ${learnedList.map((item) => {
               const { topic, stats, isDue } = item;
+              const pal = getModulePalette(topic.moduleId);
+              const cardBorder = isModuleTheme()
+                ? `${pal.border} ${pal.topStripe}`
+                : (isDue ? 'border-amber-500/40' : 'border-slate-700/80');
+
               const nextText = isDue
                 ? `<span class="text-amber-300 font-bold">⏰ Due for Review Now</span>`
                 : `<span class="text-slate-400">Next review in ${stats.intervalDays}d</span>`;
+
               return `
-                <div class="bg-slate-900/95 border ${isDue ? 'border-amber-500/40' : 'border-slate-700/80'} rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div class="bg-slate-900/95 border ${cardBorder} rounded-xl p-4 flex flex-col justify-between space-y-3">
                   <div class="space-y-1">
                     <div class="flex justify-between items-center gap-2">
-                      <span class="text-[10px] px-2 py-0.5 rounded font-bold uppercase ${topic.badgeClass}">${topic.levelCode} • Topic ${topic.id}</span>
+                      <div class="flex items-center gap-1.5">
+                        ${isModuleTheme() ? `<span class="text-[10px] px-2 py-0.5 rounded font-mono font-bold ${pal.pill}">${topic.moduleId}</span>` : ''}
+                        <span class="text-[10px] px-2 py-0.5 rounded font-bold uppercase ${topic.badgeClass}">${topic.levelCode} • Topic ${topic.id}</span>
+                      </div>
                       <span class="text-[11px] font-mono text-slate-400">Streak: ${stats.streak}</span>
                     </div>
                     <h4 class="font-bold text-sm text-slate-100">${topic.title.replace(/^[0-9.]+\s*/, '')}</h4>
@@ -550,7 +796,7 @@ const App = (function () {
                       ${nextText}
                       <div class="flex gap-2">
                         <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('lesson');" class="text-slate-400 hover:text-white font-semibold">Lesson</button>
-                        <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('practice');" class="text-indigo-400 hover:text-indigo-300 font-bold">Drill →</button>
+                        <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('practice');" class="${pal.accentText} hover:underline font-bold">Drill →</button>
                       </div>
                     </div>
                   </div>
@@ -575,7 +821,6 @@ const App = (function () {
     currentQuizIndex = 0;
     roundScore = 0;
 
-    // Build weighted pool favoring top overdue and lowest-mastery topics
     const weightedPool = [];
     learnedList.forEach((item, rankIdx) => {
       const weight = Math.max(1, Math.ceil((110 - item.stats.mastery) / 20) + (item.isDue ? 3 : 0) + (rankIdx < 3 ? 2 : 0));
@@ -597,7 +842,6 @@ const App = (function () {
     hideAllViews();
     document.getElementById('view-lesson')?.classList.remove('hidden');
 
-    // Hide standard single-topic bar during mixed Spaced Learning session
     const topBar = document.getElementById('lesson-top-bar');
     if (topBar) topBar.classList.add('hidden');
 
@@ -645,7 +889,6 @@ const App = (function () {
         : topic.title;
     }
 
-    // Live Topic Knowledge Bar inside Quiz Header
     const liveBarEl = document.getElementById('quiz-live-mastery');
     if (liveBarEl) {
       liveBarEl.innerHTML = renderMasteryBar(topic.id, true);
@@ -676,6 +919,8 @@ const App = (function () {
     document.getElementById('quiz-explanation')?.classList.add('hidden');
     document.getElementById('quiz-next-btn')?.classList.add('hidden');
 
+    applyLessonAndQuizTheme(topic);
+
     if (window.Scratchpad) Scratchpad.clear();
     const practiceEl = document.getElementById('practice-content');
     if (practiceEl) renderMath(practiceEl);
@@ -699,13 +944,11 @@ const App = (function () {
       btn.classList.add('bg-red-950/90', 'border-red-500', 'text-red-200');
     }
 
-    // Dynamically adjust mastery bar up or down
     recordTopicAttempt(activeTopicId, isCorrect);
     const newStats = getTopicStats(activeTopicId);
     const delta = newStats.mastery - prevMastery;
     const deltaStr = delta >= 0 ? `+${delta}%` : `${delta}%`;
 
-    // Update live bar immediately so user sees the change
     const liveBarEl = document.getElementById('quiz-live-mastery');
     if (liveBarEl) {
       liveBarEl.innerHTML = renderMasteryBar(activeTopicId, true);
@@ -826,6 +1069,7 @@ const App = (function () {
     nextQuestion,
     showSpacedLearning,
     startSpacedSession,
+    toggleTheme,
     renderMath
   };
 })();
