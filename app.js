@@ -1,6 +1,7 @@
 /**
  * app.js - Main Application Controller
- * Includes Dynamic Mastery Bars, Spaced Learning & Switchable Module Colour Theme
+ * Includes Dynamic Mastery Bars, Spaced Learning, Switchable Module Colours,
+ * and Lighter Highlighting (#283852 vs #1b2637) for the Last Active Module
  */
 const App = (function () {
   let state = StorageModule.loadState();
@@ -17,8 +18,8 @@ const App = (function () {
   const MODULE_PALETTES = {
     M0: {
       name: 'Sky',
-      cardBg: 'bg-sky-950/25',
       border: 'border-sky-500/60',
+      activeBorder: 'border-sky-400',
       topStripe: 'border-t-4 border-t-sky-500',
       topicHover: 'hover:border-sky-400',
       pill: 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
@@ -26,8 +27,8 @@ const App = (function () {
     },
     M1: {
       name: 'Blue',
-      cardBg: 'bg-blue-950/25',
       border: 'border-blue-500/60',
+      activeBorder: 'border-blue-400',
       topStripe: 'border-t-4 border-t-blue-500',
       topicHover: 'hover:border-blue-400',
       pill: 'bg-blue-500/20 text-blue-300 border border-blue-500/40',
@@ -35,8 +36,8 @@ const App = (function () {
     },
     M2: {
       name: 'Cyan',
-      cardBg: 'bg-cyan-950/25',
       border: 'border-cyan-500/60',
+      activeBorder: 'border-cyan-400',
       topStripe: 'border-t-4 border-t-cyan-500',
       topicHover: 'hover:border-cyan-400',
       pill: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40',
@@ -44,8 +45,8 @@ const App = (function () {
     },
     M3: {
       name: 'Teal',
-      cardBg: 'bg-teal-950/25',
       border: 'border-teal-500/60',
+      activeBorder: 'border-teal-400',
       topStripe: 'border-t-4 border-t-teal-500',
       topicHover: 'hover:border-teal-400',
       pill: 'bg-teal-500/20 text-teal-300 border border-teal-500/40',
@@ -53,8 +54,8 @@ const App = (function () {
     },
     M4: {
       name: 'Indigo',
-      cardBg: 'bg-indigo-950/30',
       border: 'border-indigo-500/60',
+      activeBorder: 'border-indigo-400',
       topStripe: 'border-t-4 border-t-indigo-500',
       topicHover: 'hover:border-indigo-400',
       pill: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40',
@@ -62,8 +63,8 @@ const App = (function () {
     },
     M5: {
       name: 'Purple',
-      cardBg: 'bg-purple-950/25',
       border: 'border-purple-500/60',
+      activeBorder: 'border-purple-400',
       topStripe: 'border-t-4 border-t-purple-500',
       topicHover: 'hover:border-purple-400',
       pill: 'bg-purple-500/20 text-purple-300 border border-purple-500/40',
@@ -71,8 +72,8 @@ const App = (function () {
     },
     M6: {
       name: 'Fuchsia',
-      cardBg: 'bg-fuchsia-950/25',
       border: 'border-fuchsia-500/60',
+      activeBorder: 'border-fuchsia-400',
       topStripe: 'border-t-4 border-t-fuchsia-500',
       topicHover: 'hover:border-fuchsia-400',
       pill: 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40',
@@ -80,8 +81,8 @@ const App = (function () {
     },
     M7: {
       name: 'Emerald',
-      cardBg: 'bg-emerald-950/25',
       border: 'border-emerald-500/60',
+      activeBorder: 'border-emerald-400',
       topStripe: 'border-t-4 border-t-emerald-500',
       topicHover: 'hover:border-emerald-400',
       pill: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
@@ -89,8 +90,8 @@ const App = (function () {
     },
     M8: {
       name: 'Lime',
-      cardBg: 'bg-lime-950/25',
       border: 'border-lime-500/60',
+      activeBorder: 'border-lime-400',
       topStripe: 'border-t-4 border-t-lime-500',
       topicHover: 'hover:border-lime-400',
       pill: 'bg-lime-500/20 text-lime-300 border border-lime-500/40',
@@ -98,8 +99,8 @@ const App = (function () {
     },
     M9: {
       name: 'Amber',
-      cardBg: 'bg-amber-950/25',
       border: 'border-amber-500/60',
+      activeBorder: 'border-amber-400',
       topStripe: 'border-t-4 border-t-amber-500',
       topicHover: 'hover:border-amber-400',
       pill: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
@@ -107,8 +108,8 @@ const App = (function () {
     },
     M10: {
       name: 'Orange',
-      cardBg: 'bg-orange-950/25',
       border: 'border-orange-500/60',
+      activeBorder: 'border-orange-400',
       topStripe: 'border-t-4 border-t-orange-500',
       topicHover: 'hover:border-orange-400',
       pill: 'bg-orange-500/20 text-orange-300 border border-orange-500/40',
@@ -116,8 +117,8 @@ const App = (function () {
     },
     M11: {
       name: 'Rose',
-      cardBg: 'bg-rose-950/25',
       border: 'border-rose-500/60',
+      activeBorder: 'border-rose-400',
       topStripe: 'border-t-4 border-t-rose-500',
       topicHover: 'hover:border-rose-400',
       pill: 'bg-rose-500/20 text-rose-300 border border-rose-500/40',
@@ -127,8 +128,8 @@ const App = (function () {
 
   const CLASSIC_PALETTE = {
     name: 'Classic',
-    cardBg: 'bg-slate-800/90',
     border: 'border-slate-700',
+    activeBorder: 'border-indigo-400/80',
     topStripe: '',
     topicHover: 'hover:border-indigo-500',
     pill: 'bg-slate-900 text-indigo-300 border border-slate-700',
@@ -211,7 +212,6 @@ const App = (function () {
     } else if (isSpacedVisible) {
       showSpacedLearning();
     } else if (isLessonViewVisible) {
-      // Update lesson and quiz containers in place without resetting active quiz or scratchpad
       const currentQ = quizQuestions[currentQuizIndex];
       const activeTopicId = (quizMode === 'spaced' && currentQ && currentQ.topicId)
         ? currentQ.topicId
@@ -224,22 +224,20 @@ const App = (function () {
   function applyLessonAndQuizTheme(topic) {
     const pal = getModulePalette(topic.moduleId);
 
-    // 1. Style Lesson Top Bar
     const topBar = document.getElementById('lesson-top-bar');
     if (topBar) {
       // Preserve 'hidden' during mixed Spaced Learning sessions (top bar stays hidden there)
       const hiddenSuffix = quizMode === 'spaced' ? ' hidden' : '';
       topBar.className = isModuleTheme()
-        ? `bg-slate-900/95 p-3 rounded-xl border ${pal.border} ${pal.topStripe} flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 shadow-md transition-colors${hiddenSuffix}`
-        : `bg-slate-800/90 p-3 rounded-xl border border-slate-700 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3${hiddenSuffix}`;
+        ? `bg-[#1b2637] p-3 rounded-xl border ${pal.border} ${pal.topStripe} flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 shadow-md transition-colors${hiddenSuffix}`
+        : `bg-[#1b2637] p-3 rounded-xl border border-slate-700 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3${hiddenSuffix}`;
     }
 
-    // 2. Style Lesson Card Container
     const lessonCard = document.getElementById('lesson-main-card');
     if (lessonCard) {
       lessonCard.className = isModuleTheme()
-        ? `bg-slate-800/95 p-5 sm:p-7 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-6 shadow-lg transition-colors`
-        : `bg-slate-800/90 p-5 sm:p-7 rounded-2xl border border-slate-700 space-y-6 shadow-lg`;
+        ? `bg-[#1b2637] p-5 sm:p-7 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-6 shadow-lg transition-colors`
+        : `bg-[#1b2637] p-5 sm:p-7 rounded-2xl border border-slate-700 space-y-6 shadow-lg`;
     }
 
     const lessonModLabel = document.getElementById('lesson-module-label');
@@ -249,12 +247,11 @@ const App = (function () {
         : `text-xs text-indigo-400 font-semibold`;
     }
 
-    // 3. Style Practice Quiz Card Container
     const quizCard = document.getElementById('quiz-card-container');
     if (quizCard) {
       quizCard.className = isModuleTheme()
-        ? `bg-slate-800/95 p-4 sm:p-6 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-5 shadow-lg transition-colors`
-        : `bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5`;
+        ? `bg-[#1b2637] p-4 sm:p-6 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-5 shadow-lg transition-colors`
+        : `bg-[#1b2637] p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5`;
     }
 
     const quizModPill = document.getElementById('quiz-module-pill');
@@ -481,13 +478,25 @@ const App = (function () {
     const container = document.getElementById('modules-container');
     if (!container) return;
 
+    // Identify the last module worked on from state.currentTopicId
+    const lastTopic = state.currentTopicId ? CurriculumModule.getTopicById(state.currentTopicId) : null;
+    const lastModuleId = lastTopic ? lastTopic.moduleId : null;
+
     const filteredMods = CurriculumModule.modules.filter(m => level === 'all' || m.levelCode === level);
 
     container.innerHTML = filteredMods.map(mod => {
       const pal = getModulePalette(mod.moduleId);
+      const isLastModule = (mod.moduleId === lastModuleId);
+
+      // Standard module background: #1b2637 | Last worked-on module background: lighter #283852
+      const boxBg = isLastModule ? 'bg-[#283852]' : 'bg-[#1b2637]';
+      const boxBorder = isLastModule
+        ? `border-2 ${pal.activeBorder} shadow-xl`
+        : `border ${pal.border} shadow-md`;
+
       const modContainerClass = isModuleTheme()
-        ? `${pal.cardBg} bg-slate-800/80 border ${pal.border} ${pal.topStripe} rounded-2xl p-5 space-y-4 shadow-md transition-colors`
-        : `bg-slate-800/90 border border-slate-700 rounded-2xl p-5 space-y-4 shadow-md`;
+        ? `${boxBg} ${boxBorder} ${pal.topStripe} rounded-2xl p-5 space-y-4 transition-colors`
+        : `${boxBg} ${boxBorder} rounded-2xl p-5 space-y-4 transition-colors`;
 
       const topicCardClass = isModuleTheme()
         ? `bg-slate-900/95 hover:bg-slate-900 border border-slate-700/90 ${pal.topicHover} p-4 rounded-xl cursor-pointer transition flex flex-col justify-between group space-y-3`
@@ -497,6 +506,10 @@ const App = (function () {
         ? `<span class="text-[10px] px-2 py-0.5 rounded font-mono font-bold ${pal.pill}">${mod.moduleId}</span>`
         : '';
 
+      const lastWorkedBadge = isLastModule
+        ? `<span class="text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-white/15 text-white border border-white/25 inline-flex items-center gap-1 shadow-sm">📍 Last Worked On</span>`
+        : '';
+
       return `
         <div class="${modContainerClass}">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
@@ -504,33 +517,37 @@ const App = (function () {
               <div class="flex flex-wrap items-center gap-2 mb-1">
                 ${modPillHtml}
                 <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ${mod.badgeClass}">${mod.levelLabel}</span>
+                ${lastWorkedBadge}
                 <span class="text-xs text-slate-400 font-mono">${mod.topics.length} Individual Lessons</span>
               </div>
               <h3 class="text-lg font-extrabold text-white">${mod.moduleTitle}</h3>
-              <p class="text-xs text-slate-400 mt-0.5">${mod.moduleDesc}</p>
+              <p class="text-xs text-slate-300/90 mt-0.5">${mod.moduleDesc}</p>
             </div>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            ${mod.topics.map(t => `
-              <div onclick="App.selectTopicById('${t.id}', true)" class="${topicCardClass}">
-                <div>
-                  <div class="flex justify-between items-center gap-1 mb-1.5">
-                    <span class="text-xs font-mono font-bold ${pal.accentText}">Topic ${t.id}</span>
-                    <span class="text-[10px] text-slate-500 font-mono">${getTopicStats(t.id).attempts} Qs</span>
+            ${mod.topics.map(t => {
+              const isLastTopic = (t.id === state.currentTopicId);
+              return `
+                <div onclick="App.selectTopicById('${t.id}', true)" class="${topicCardClass} ${isLastTopic ? 'ring-1 ring-white/30' : ''}">
+                  <div>
+                    <div class="flex justify-between items-center gap-1 mb-1.5">
+                      <span class="text-xs font-mono font-bold ${pal.accentText}">Topic ${t.id}</span>
+                      <span class="text-[10px] text-slate-400 font-mono">${isLastTopic ? '◀ Active' : `${getTopicStats(t.id).attempts} Qs`}</span>
+                    </div>
+                    <h4 class="font-bold text-sm text-slate-100 group-hover:text-white leading-snug">${t.title.replace(/^[0-9.]+\s*/, '')}</h4>
                   </div>
-                  <h4 class="font-bold text-sm text-slate-100 group-hover:text-white leading-snug">${t.title.replace(/^[0-9.]+\s*/, '')}</h4>
-                </div>
 
-                <div class="space-y-2.5 pt-2 border-t border-slate-800/80">
-                  ${renderMasteryBar(t.id, true)}
-                  <div class="flex justify-between items-center text-[11px] font-semibold ${pal.accentText} pt-0.5">
-                    <span>Open Lesson & Practice</span>
-                    <span class="group-hover:translate-x-1 transition-transform">→</span>
+                  <div class="space-y-2.5 pt-2 border-t border-slate-800/80">
+                    ${renderMasteryBar(t.id, true)}
+                    <div class="flex justify-between items-center text-[11px] font-semibold ${pal.accentText} pt-0.5">
+                      <span>Open Lesson & Practice</span>
+                      <span class="group-hover:translate-x-1 transition-transform">→</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         </div>
       `;
@@ -556,7 +573,6 @@ const App = (function () {
   function selectTopicById(topicId, resetQuiz = true) {
     quizMode = 'topic';
     const topic = CurriculumModule.getTopicById(topicId);
-    const pal = getModulePalette(topic.moduleId);
 
     state.currentTopicId = topic.id;
     localStorage.setItem('eng_math_v4_view', 'lesson');
@@ -580,7 +596,7 @@ const App = (function () {
     const lessonContainer = document.getElementById('lesson-content');
     if (lessonContainer) {
       lessonContainer.innerHTML = `
-        <div id="lesson-main-card" class="bg-slate-800/90 p-5 sm:p-7 rounded-2xl border border-slate-700 space-y-6 shadow-lg">
+        <div id="lesson-main-card" class="bg-[#1b2637] p-5 sm:p-7 rounded-2xl border border-slate-700 space-y-6 shadow-lg">
           <div class="border-b border-slate-700 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
@@ -706,7 +722,7 @@ const App = (function () {
 
     if (learnedList.length === 0) {
       container.innerHTML = `
-        <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-8 text-center space-y-4 max-w-2xl mx-auto">
+        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-8 text-center space-y-4 max-w-2xl mx-auto">
           <div class="text-4xl">🧠</div>
           <h2 class="text-xl sm:text-2xl font-extrabold text-white">Spaced Learning Queue is Empty</h2>
           <p class="text-sm text-slate-300 leading-relaxed">
@@ -727,7 +743,7 @@ const App = (function () {
 
     container.innerHTML = `
       <div class="space-y-6">
-        <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-5 sm:p-6 space-y-5">
+        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 sm:p-6 space-y-5">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div class="flex items-center gap-2">
@@ -759,7 +775,7 @@ const App = (function () {
           </div>
         </div>
 
-        <div class="bg-slate-800/70 border border-slate-700 rounded-2xl p-5 space-y-4">
+        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 space-y-4">
           <div class="flex justify-between items-center">
             <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-300">Spaced Repetition Priority Queue</h3>
             <span class="text-xs text-slate-400">Sorted by urgency & retention decay</span>
