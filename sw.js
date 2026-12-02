@@ -2,7 +2,7 @@
  * sw.js - Offline Service Worker for Engineering Maths Masterclass
  * Bump CACHE_VERSION whenever you update local files or ?v= query tags.
  */
-const CACHE_VERSION = 'eng-maths-v2';
+const CACHE_VERSION = 'eng-maths-v3';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -11,6 +11,7 @@ const LOCAL_PRECACHE_URLS = [
   './manifest.json',
   './Lighting_Low.png',
   './Lighting_High.png',
+  './tailwind.css',
   './storage.js?v=8',
   './units.js?v=8',
   './formula.js?v=8',
@@ -20,7 +21,6 @@ const LOCAL_PRECACHE_URLS = [
 ];
 
 const CDN_PRECACHE_URLS = [
-  'https://cdn.tailwindcss.com',
   'https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css',
   'https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js',
   'https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js',
@@ -30,7 +30,6 @@ const CDN_PRECACHE_URLS = [
 ];
 
 const TRUSTED_CDN_HOSTS = [
-  'cdn.tailwindcss.com',
   'cdn.jsdelivr.net',
   'www.gstatic.com'
 ];

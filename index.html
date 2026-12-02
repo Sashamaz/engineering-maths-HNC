@@ -11,18 +11,20 @@
   <link rel="apple-touch-icon" href="./Lighting_Low.png">
   <title>Engineering Maths Masterclass | L3 Bridging & L4 HNC</title>
   
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind CSS (prebuilt, cached offline — replaces the Play CDN, which
+       compiled CSS in the browser on every visit). Rebuild with:
+       ~/workspace/engineering-maths-HNC-build/build.sh -->
+  <link rel="stylesheet" href="./tailwind.css">
   
   <!-- KaTeX CSS & JS for Math Rendering -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
 
   <!-- Firebase SDKs (Compat version for Google Sign-In & Cloud Sync) -->
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
   
   <style>
     body {
@@ -240,12 +242,12 @@
   <div id="unit-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden"></div>
 
   <!-- MODULAR JAVASCRIPT MODULES -->
-  <script src="storage.js?v=8"></script>
-  <script src="units.js?v=8"></script>
-  <script src="formula.js?v=8"></script>
-  <script src="scratchpad.js?v=9"></script>
-  <script src="curriculum.js?v=8"></script>
-  <script src="app.js?v=10"></script>
+  <script defer src="storage.js?v=8"></script>
+  <script defer src="units.js?v=8"></script>
+  <script defer src="formula.js?v=8"></script>
+  <script defer src="scratchpad.js?v=9"></script>
+  <script defer src="curriculum.js?v=8"></script>
+  <script defer src="app.js?v=10"></script>
 
   <script>
     if ('serviceWorker' in navigator) {
