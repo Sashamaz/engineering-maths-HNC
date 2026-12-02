@@ -11,9 +11,7 @@
   <link rel="apple-touch-icon" href="./Lighting_Low.png">
   <title>Engineering Maths Masterclass | L3 Bridging & L4 HNC</title>
   
-  <!-- Prebuilt Tailwind CSS (cached offline — replaces the Play CDN, which
-       compiled CSS in the browser on every visit). Rebuild with:
-       ~/workspace/engineering-maths-HNC-build/build.sh -->
+  <!-- Prebuilt Tailwind CSS -->
   <link rel="stylesheet" href="./tailwind.css">
   
   <!-- KaTeX CSS & JS for Math Rendering -->
@@ -104,7 +102,7 @@
           <div>
             <h2 class="text-xl sm:text-2xl font-extrabold text-white">Complete Curriculum Directory</h2>
             <p class="text-slate-300 text-xs sm:text-sm mt-1">
-              Structured 4-step lessons with dynamic knowledge tracking, mock exams, and spaced repetition.
+              Structured 4-step lessons with open-answer engineering input, dynamic knowledge tracking, mock exams, and spaced repetition.
             </p>
           </div>
           <div class="flex flex-wrap gap-2 shrink-0">
@@ -191,27 +189,12 @@
             <div id="quiz-unit-banner-text" class="leading-relaxed"></div>
           </div>
 
-          <!-- Question Prompt + Exam Input Mode Toggle + Dynamic Visualiser -->
+          <!-- Question Prompt + Dynamic Visualiser -->
           <div id="quiz-prompt-row" class="grid grid-cols-1 gap-4 items-stretch">
             <div id="quiz-prompt-box" class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 space-y-3 flex flex-col justify-between">
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+              <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Question</span>
-                <div class="flex items-center gap-2">
-                  <span id="exam-input-fallback-badge" class="hidden text-[10px] px-2 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-500/40 font-semibold">
-                    Multiple-choice (non-numeric)
-                  </span>
-                  <button
-                    type="button"
-                    id="btn-exam-input-toggle"
-                    onclick="App.toggleExamInputMode()"
-                    aria-pressed="false"
-                    class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 flex items-center gap-1.5 transition"
-                    title="Toggle free-text numeric entry mode without multiple-choice hints"
-                  >
-                    <span id="exam-input-toggle-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
-                    <span>Exam Input: <span id="exam-input-toggle-state">OFF</span></span>
-                  </button>
-                </div>
+                <span id="quiz-answer-shape-tag" class="text-[10px] font-mono text-indigo-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Open Answer</span>
               </div>
               <div class="text-base sm:text-lg font-semibold text-slate-100 leading-relaxed flex-grow" id="quiz-question"></div>
             </div>
@@ -243,52 +226,11 @@
             </div>
           </div>
 
-          <!-- FREE-TEXT NUMERIC ENTRY (Shown when Exam Input is ON and question is numeric) -->
-          <div id="quiz-numeric-entry" class="hidden bg-slate-900/90 p-4 rounded-xl border border-indigo-500/40 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <label for="quiz-numeric-input" class="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                Numeric Answer (±2% tolerance)
-              </label>
-              <span id="quiz-expected-unit-hint" class="text-[11px] font-mono text-slate-400"></span>
-            </div>
-            <div id="quiz-numeric-fallback" class="hidden text-sm text-amber-200 bg-amber-950/40 border border-amber-500/40 rounded-xl px-3.5 py-3 leading-relaxed">
-              This question asks for more than one value, so it stays multiple-choice. Exam Input works on single-answer questions — try another question or topic.
-            </div>
-            <div id="quiz-numeric-input-row" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <input
-                type="number"
-                step="any"
-                id="quiz-numeric-input"
-                placeholder="Enter value..."
-                onkeydown="if (event.key === 'Enter') { event.preventDefault(); App.submitExamInput(); }"
-                class="flex-grow bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-white"
-              />
-              <select
-                id="quiz-prefix-select"
-                aria-label="SI Prefix"
-                class="bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2.5 text-xs sm:text-sm font-mono font-bold text-indigo-300"
-              >
-                <option value="1e-12">p (pico, ×10⁻¹²)</option>
-                <option value="1e-9">n (nano, ×10⁻⁹)</option>
-                <option value="1e-6">μ (micro, ×10⁻⁶)</option>
-                <option value="1e-3">m (milli, ×10⁻³)</option>
-                <option value="1" selected>none (base, ×1)</option>
-                <option value="1e3">k (kilo, ×10³)</option>
-                <option value="1e6">M (Mega, ×10⁶)</option>
-              </select>
-              <button
-                type="button"
-                id="btn-submit-numeric"
-                onclick="App.submitExamInput()"
-                class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow transition shrink-0"
-              >
-                Submit Answer
-              </button>
-            </div>
-          </div>
+          <!-- OPEN ANSWER INPUT CONTAINER (Single Numeric, Multi-Part Numeric, Polar/Complex, or Formula/Text) -->
+          <div id="quiz-open-answer-container" class="bg-slate-900/95 p-4 sm:p-5 rounded-xl border border-indigo-500/40 space-y-3.5"></div>
 
-          <!-- Answer Options Grid -->
-          <div class="grid gap-3 sm:grid-cols-2" id="quiz-options"></div>
+          <!-- Round Complete Summary Slot -->
+          <div id="quiz-round-summary" class="hidden"></div>
 
           <!-- Step-by-Step Solution Explanation Box -->
           <div id="quiz-explanation" class="hidden p-4 sm:p-5 rounded-xl bg-slate-900 border border-slate-700 space-y-3"></div>
@@ -316,7 +258,8 @@
   <script src="scratchpad.js?v=9" defer></script>
   <script src="curriculum.js?v=8" defer></script>
   <script src="visuals.js?v=2" defer></script>
-  <script src="app.js?v=14" defer></script>
+  <script src="handwriting.js?v=1" defer></script>
+  <script src="app.js?v=15" defer></script>
 
   <script>
     if ('serviceWorker' in navigator) {

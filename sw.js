@@ -2,7 +2,7 @@
  * sw.js - Offline Service Worker for Engineering Maths Masterclass
  * Bump CACHE_VERSION whenever you update local files or ?v= query tags.
  */
-const CACHE_VERSION = 'eng-maths-v8';
+const CACHE_VERSION = 'eng-maths-v9';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -18,7 +18,8 @@ const LOCAL_PRECACHE_URLS = [
   './scratchpad.js?v=9',
   './curriculum.js?v=8',
   './visuals.js?v=2',
-  './app.js?v=14'
+  './handwriting.js?v=1',
+  './app.js?v=15'
 ];
 
 const CDN_PRECACHE_URLS = [
@@ -126,7 +127,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Same-Origin Assets (storage.js?v=8, scratchpad.js?v=9, visuals.js?v=2, app.js?v=14, tailwind.css, manifest.json): Exact-URL Cache-First
+  // 3. Same-Origin Assets: Exact-URL Cache-First
   if (url.origin === self.location.origin) {
     event.respondWith((async () => {
       const exactMatch = await caches.match(request);

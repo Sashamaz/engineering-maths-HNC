@@ -1,8 +1,11 @@
 /**
  * app.js - Main Application Controller
- * Includes Dynamic Mastery Bars, Spaced Learning, Timed HNC Mock Exam Mode,
- * Free-Text Exam Input Mode, Dynamic Circuit & Waveform Visualisers,
- * Switchable Module Colours, and Lighter Highlighting (#283852 vs #1b2637) for Last Active Module
+ * Open-Answer Engineering Input Mode Across All Practice, Spaced Learning & Mock Exams:
+ *  - Safe Recursive-Descent Numeric Expression Parser (fractions, powers, sci-notation, roots; no eval)
+ *  - Four Open Answer Shapes: Single Numeric, Multi-Part Numeric, Polar/Complex, Formula/Text
+ *  - Live KaTeX Formula Preview (stacked nested fractions, powers, subscripts, roots, Greek symbols)
+ *  - Built-In Handwriting Input Integration (HandwritingModule)
+ *  - Dynamic Mastery Bars, Spaced Learning, Timed HNC Mock Exam, Switchable Module Colours
  */
 const App = (function () {
   let state = StorageModule.loadState();
@@ -10,7 +13,6 @@ const App = (function () {
   let currentQuizIndex = 0;
   let roundScore = 0;
   let quizMode = 'topic'; // 'topic' | 'spaced'
-  let examInputMode = false; // Resets per round; applies to lesson practice & spaced learning
   let currentQuestionAnswered = false;
 
   const DAY_MS = 24 * 60 * 60 * 1000;
@@ -164,9 +166,6 @@ const App = (function () {
     return MODULE_PALETTES[moduleId] || MODULE_PALETTES.M0;
   }
 
-  // (init() is called at the end of this IIFE, after every declaration below —
-  // calling it here would crash on any const it reaches, e.g. BASE_UNIT_SET.)
-
   // Guard accidental browser tab close/refresh during an active Mock Exam
   window.addEventListener('beforeunload', (e) => {
     if (examState.active) {
@@ -183,8 +182,7 @@ const App = (function () {
     filterCurriculum(state.currentFilter);
     updateResumeButton();
 
-    // Always land on the home page (module directory) on load — resume is
-    // via the Resume button, not an automatic jump into the last lesson.
+    // Always land on the home directory page on load
     showTopicList();
 
     if (typeof StorageModule.initAuthWatcher === 'function') {
@@ -197,6 +195,1320 @@ const App = (function () {
         refreshCurrentViewTheme();
       });
     }
+  }
+
+  // =========================================================================
+  // SAFE RECURSIVE-DESCENT NUMERIC EXPRESSION EVALUATOR (NO eval / NO Function)
+  // Supports:
+  //  - Fractions: 1/2, 3/4, 7/8, 1.5/2, -3/4, nested (1+2)/4
+  //  - Powers & sci-notation: 10^3, 2^-3, 10^-6, 1.5×10^6, 1.5x10^-3, 1.5e-3, 1.5E3, 2^3, 5^2
+  //  - Square roots & constants: √2, sqrt(2), π, pi
+  // =========================================================================
+  function evaluateNumericExpression(rawInput) {
+    if (rawInput === null || rawInput === undefined) return NaN;
+    let src = String(rawInput).trim();
+    if (!src) return NaN;
+
+    // Normalize Unicode symbols, LaTeX wrappers, and x-multiplication between numbers
+    src = src
+      .replace(/\\\(|\\\)|\\\[|\\\]|\$\$/g, ' ')
+      .replace(/\$/g, ' ')
+      .replace(/\\times|\\cdot|×|·/g, '*')
+      .replace(/\\div|÷/g, '/')
+      .replace(/\\sqrt\s*\{([^}]+)\}/g, 'sqrt($1)')
+      .replace(/\\sqrt\s*\(([^)]+)\)/g, 'sqrt($1)')
+      .replace(/\\pi/g, 'pi')
+      .replace(/π/g, 'pi')
+      .replace(/−|–/g, '-')
+      .replace(/\{/g, '(')
+      .replace(/\}/g, ')')
+      // Treat 'x' or 'X' as multiplication when preceded by digit/closing-paren and followed by digit/open-paren/sqrt/pi
+      .replace(/(\d|\))\s*[xX]\s*(?=\d|\(|sqrt|√|pi)/g, '$1*')
+      .trim();
+
+    // Tokenize
+    const tokens = [];
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (/\s/.test(ch)) {
+        i++;
+        continue;
+      }
+
+      // Number literal (including scientific notation like 1.5e-3, 1.5E3, .5)
+      if (/\d/.test(ch) || (ch === '.' && i + 1 < src.length && /\d/.test(src[i + 1]))) {
+        const rest = src.slice(i);
+        const numMatch = rest.match(/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/);
+        if (!numMatch) return NaN;
+        const val = parseFloat(numMatch[0]);
+        if (!isFinite(val)) return NaN;
+        tokens.push({ type: 'num', value: val });
+        i += numMatch[0].length;
+        continue;
+      }
+
+      if (ch === '√') {
+        tokens.push({ type: 'sqrt' });
+        i++;
+        continue;
+      }
+
+      if (/[a-zA-Z]/.test(ch)) {
+        const idMatch = src.slice(i).match(/^[a-zA-Z]+/);
+        const word = idMatch[0].toLowerCase();
+        if (word === 'sqrt') {
+          tokens.push({ type: 'sqrt' });
+        } else if (word === 'pi') {
+          tokens.push({ type: 'num', value: Math.PI });
+        } else {
+          return NaN; // Unknown identifier in numeric field
+        }
+        i += idMatch[0].length;
+        continue;
+      }
+
+      if ('+-*/^()'.includes(ch)) {
+        tokens.push({ type: 'op', value: ch });
+        i++;
+        continue;
+      }
+
+      return NaN; // Disallowed character
+    }
+
+    if (tokens.length === 0) return NaN;
+
+    // Insert implicit multiplication tokens where appropriate:
+    // e.g. 2 pi -> 2 * pi, 2 sqrt(2) -> 2 * sqrt(2), 2(3+4) -> 2*(3+4), (1+2)(3+4) -> (1+2)*(3+4)
+    const expanded = [];
+    for (let k = 0; k < tokens.length; k++) {
+      const cur = tokens[k];
+      if (k > 0) {
+        const prev = tokens[k - 1];
+        const prevEndsValue = prev.type === 'num' || (prev.type === 'op' && prev.value === ')');
+        const curStartsValue = cur.type === 'num' || cur.type === 'sqrt' || (cur.type === 'op' && cur.value === '(');
+        if (prevEndsValue && curStartsValue) {
+          expanded.push({ type: 'op', value: '*' });
+        }
+      }
+      expanded.push(cur);
+    }
+
+    let pos = 0;
+    function peek() {
+      return expanded[pos] || null;
+    }
+    function consume() {
+      return expanded[pos++] || null;
+    }
+
+    function parseExpr() {
+      let left = parseTerm();
+      while (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+        const op = consume().value;
+        const right = parseTerm();
+        left = op === '+' ? left + right : left - right;
+      }
+      return left;
+    }
+
+    function parseTerm() {
+      let left = parseUnary();
+      while (peek() && peek().type === 'op' && (peek().value === '*' || peek().value === '/')) {
+        const op = consume().value;
+        const right = parseUnary();
+        if (op === '/') {
+          if (Math.abs(right) < 1e-18) return NaN;
+          left = left / right;
+        } else {
+          left = left * right;
+        }
+      }
+      return left;
+    }
+
+    function parseUnary() {
+      if (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+        const op = consume().value;
+        const val = parseUnary();
+        return op === '-' ? -val : val;
+      }
+      return parsePower();
+    }
+
+    function parsePower() {
+      const base = parsePrimary();
+      if (peek() && peek().type === 'op' && peek().value === '^') {
+        consume();
+        // Right-associative and allows unary minus in exponent: 2^-3
+        const exp = parseUnary();
+        return Math.pow(base, exp);
+      }
+      return base;
+    }
+
+    function parsePrimary() {
+      const tok = peek();
+      if (!tok) return NaN;
+
+      if (tok.type === 'num') {
+        consume();
+        return tok.value;
+      }
+
+      if (tok.type === 'sqrt') {
+        consume();
+        const arg = parseUnary();
+        if (arg < 0 || isNaN(arg)) return NaN;
+        return Math.sqrt(arg);
+      }
+
+      if (tok.type === 'op' && tok.value === '(') {
+        consume();
+        const inner = parseExpr();
+        if (!peek() || peek().type !== 'op' || peek().value !== ')') return NaN;
+        consume();
+        return inner;
+      }
+
+      return NaN;
+    }
+
+    const result = parseExpr();
+    if (pos !== expanded.length || !isFinite(result)) return NaN;
+    return result;
+  }
+
+  // =========================================================================
+  // TYPED-TO-LATEX CONVERTER & LIVE KATEX FORMULA PREVIEW
+  // Converts user input into typeset LaTeX (stacked nested fractions, powers,
+  // subscripts, roots, Greek symbols, ×, ÷, and adaptive brackets)
+  // =========================================================================
+  function typedToLatex(rawInput) {
+    if (rawInput === null || rawInput === undefined) return '';
+    let src = String(rawInput).trim();
+    if (!src) return '';
+
+    // If user pasted raw LaTeX delimiters, strip outer delimiters cleanly
+    src = src.replace(/^\\\(|\\\)$/g, '').replace(/^\\\[|\\\]$/g, '').trim();
+
+    // Pre-normalize LaTeX commands if present so AST parser handles both raw ASCII and LaTeX
+    let norm = src
+      .replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '(($1)/($2))')
+      .replace(/\\sqrt\s*\{([^{}]+)\}/g, 'sqrt($1)')
+      .replace(/\\left\s*\(/g, '(')
+      .replace(/\\right\s*\)/g, ')')
+      .replace(/\\text\{([^}]*)\}/g, '$1')
+      .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+      .replace(/\\times|×/g, '*')
+      .replace(/\\div|÷/g, '/')
+      .replace(/\\cdot|·/g, '·')
+      .replace(/−|–/g, '-')
+      .replace(/\\pi|π/g, 'pi')
+      .replace(/\\theta|θ/g, 'theta')
+      .replace(/\\phi|φ/g, 'phi')
+      .replace(/\\omega|ω/g, 'omega')
+      .replace(/\\Omega|Ω/g, 'Omega')
+      .replace(/\\tau|τ/g, 'tau')
+      .replace(/\\angle|∠/g, '∠')
+      .replace(/°/g, '^\\circ');
+
+    const GREEK_MAP = {
+      pi: '\\pi',
+      theta: '\\theta',
+      phi: '\\phi',
+      omega: '\\omega',
+      Omega: '\\Omega',
+      ohm: '\\Omega',
+      ohms: '\\Omega',
+      tau: '\\tau',
+      Delta: '\\Delta',
+      delta: '\\Delta'
+    };
+
+    function formatIdentifier(ident) {
+      if (Object.prototype.hasOwnProperty.call(GREEK_MAP, ident)) {
+        return GREEK_MAP[ident];
+      }
+      // Handle explicit underscore subscript: R_1, R_{12}, V_rms, X_L
+      if (ident.includes('_')) {
+        const idx = ident.indexOf('_');
+        const base = ident.slice(0, idx);
+        const sub = ident.slice(idx + 1).replace(/^\{|\}$/g, '');
+        const baseTex = Object.prototype.hasOwnProperty.call(GREEK_MAP, base) ? GREEK_MAP[base] : base;
+        return `${baseTex}_{${sub}}`;
+      }
+      // Handle compact engineering subscripts: R1 -> R_{1}, XL -> X_{L}, XC -> X_{C}, Vrms -> V_{\text{rms}}
+      const subMatch = ident.match(/^([A-Za-z])(\d+|[LCs]|[a-z]{2,4})$/);
+      if (subMatch && ident.toLowerCase() !== 'sin' && ident.toLowerCase() !== 'cos' && ident.toLowerCase() !== 'tan' && ident.toLowerCase() !== 'log' && ident.toLowerCase() !== 'ln' && ident.toLowerCase() !== 'exp') {
+        const base = subMatch[1];
+        const sub = subMatch[2];
+        const subTex = sub.length >= 2 && /[a-z]/.test(sub) ? `\\text{${sub}}` : sub;
+        return `${base}_{${subTex}}`;
+      }
+      const funcNames = ['sin', 'cos', 'tan', 'log', 'ln'];
+      if (funcNames.includes(ident.toLowerCase())) {
+        return `\\${ident.toLowerCase()}`;
+      }
+      return ident;
+    }
+
+    // Attempt full AST parse for clean stacked nested fractions
+    try {
+      const tokens = [];
+      let i = 0;
+      while (i < norm.length) {
+        const ch = norm[i];
+        if (/\s/.test(ch)) {
+          i++;
+          continue;
+        }
+        if (/\d/.test(ch) || (ch === '.' && i + 1 < norm.length && /\d/.test(norm[i + 1]))) {
+          const m = norm.slice(i).match(/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/);
+          tokens.push({ type: 'num', value: m[0] });
+          i += m[0].length;
+          continue;
+        }
+        if (ch === '√') {
+          tokens.push({ type: 'sqrt' });
+          i++;
+          continue;
+        }
+        if (/[a-zA-Z]/.test(ch)) {
+          // Treat standalone 'x' between two numbers/10 as multiplication (e.g. 1.5x10^-3)
+          if ((ch === 'x' || ch === 'X') && i > 0 && /\d|\)/.test(norm[i - 1]) && /^10\b/.test(norm.slice(i + 1).trim())) {
+            tokens.push({ type: 'op', value: '*' });
+            i++;
+            continue;
+          }
+          const m = norm.slice(i).match(/^[a-zA-Z]+(?:_(?:\{[^{}]+\}|[a-zA-Z0-9]+))?/);
+          const rawIdent = m[0];
+          if (rawIdent.toLowerCase() === 'sqrt') {
+            tokens.push({ type: 'sqrt' });
+          } else {
+            tokens.push({ type: 'id', value: rawIdent });
+          }
+          i += rawIdent.length;
+          continue;
+        }
+        if (ch === '{') {
+          tokens.push({ type: 'op', value: '(' });
+          i++;
+          continue;
+        }
+        if (ch === '}') {
+          tokens.push({ type: 'op', value: ')' });
+          i++;
+          continue;
+        }
+        if ('+-*/^()=·∠'.includes(ch)) {
+          tokens.push({ type: 'op', value: ch });
+          i++;
+          continue;
+        }
+        throw new Error('Fallback to regex formatter');
+      }
+
+      if (tokens.length === 0) return '';
+
+      // Insert implicit multiplication where appropriate (e.g., 2pi, 4pi^2 f_r^2 L, s(Ls + R))
+      const stream = [];
+      for (let k = 0; k < tokens.length; k++) {
+        const cur = tokens[k];
+        if (k > 0) {
+          const prev = tokens[k - 1];
+          const prevIsFunc = prev.type === 'id' && ['sin', 'cos', 'tan', 'log', 'ln'].includes(prev.value.toLowerCase());
+          const prevEnds = prev.type === 'num' || prev.type === 'id' || (prev.type === 'op' && prev.value === ')');
+          const curStarts = cur.type === 'num' || cur.type === 'id' || cur.type === 'sqrt' || (cur.type === 'op' && cur.value === '(');
+          if (prevEnds && curStarts && !prevIsFunc) {
+            stream.push({ type: 'implicit_mul' });
+          }
+        }
+        stream.push(cur);
+      }
+
+      let pos = 0;
+      const peek = () => stream[pos] || null;
+      const next = () => stream[pos++] || null;
+
+      function parseEquation() {
+        const lhs = parseAddSub();
+        if (peek() && peek().type === 'op' && peek().value === '=') {
+          next();
+          const rhs = parseEquation();
+          return { kind: 'eq', lhs, rhs };
+        }
+        return lhs;
+      }
+
+      function parseAddSub() {
+        let node = parseMulDiv();
+        while (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+          const op = next().value;
+          const right = parseMulDiv();
+          node = { kind: 'bin', op, left: node, right };
+        }
+        return node;
+      }
+
+      function parseMulDiv() {
+        let node = parseUnaryNode();
+        while (
+          peek() &&
+          (peek().type === 'implicit_mul' ||
+            (peek().type === 'op' && (peek().value === '*' || peek().value === '/' || peek().value === '·' || peek().value === '∠')))
+        ) {
+          const tok = next();
+          const op = tok.type === 'implicit_mul' ? 'implicit' : tok.value;
+          const right = parseUnaryNode();
+          node = { kind: 'bin', op, left: node, right };
+        }
+        return node;
+      }
+
+      function parseUnaryNode() {
+        if (peek() && peek().type === 'op' && (peek().value === '+' || peek().value === '-')) {
+          const op = next().value;
+          return { kind: 'unary', op, expr: parseUnaryNode() };
+        }
+        return parsePowNode();
+      }
+
+      function parsePowNode() {
+        const base = parseAtomNode();
+        if (peek() && peek().type === 'op' && peek().value === '^') {
+          next();
+          const exp = parseUnaryNode();
+          return { kind: 'pow', base, exp };
+        }
+        return base;
+      }
+
+      function parseAtomNode() {
+        const tok = peek();
+        if (!tok) throw new Error('Unexpected end');
+        if (tok.type === 'num') {
+          next();
+          return { kind: 'num', value: tok.value };
+        }
+        if (tok.type === 'id') {
+          next();
+          const lower = tok.value.toLowerCase();
+          if (['sin', 'cos', 'tan', 'log', 'ln'].includes(lower) && peek() && peek().type === 'op' && peek().value === '(') {
+            next();
+            const arg = parseAddSub();
+            if (!peek() || peek().value !== ')') throw new Error('Unclosed func');
+            next();
+            return { kind: 'func', name: `\\${lower}`, arg };
+          }
+          return { kind: 'id', value: tok.value };
+        }
+        if (tok.type === 'sqrt') {
+          next();
+          const arg = parseAtomNode();
+          return { kind: 'sqrt', arg };
+        }
+        if (tok.type === 'op' && tok.value === '(') {
+          next();
+          const inner = parseAddSub();
+          if (!peek() || peek().type !== 'op' || peek().value !== ')') throw new Error('Unclosed paren');
+          next();
+          return { kind: 'paren', inner };
+        }
+        throw new Error('Unexpected token');
+      }
+
+      function unwrapParen(node) {
+        while (node && node.kind === 'paren') node = node.inner;
+        return node;
+      }
+
+      function astToTex(node) {
+        if (!node) return '';
+        switch (node.kind) {
+          case 'num': {
+            const sci = node.value.match(/^([+-]?(?:\d+\.?\d*|\.\d+))[eE]([+-]?\d+)$/);
+            if (sci) {
+              return `${sci[1]} \\times 10^{${parseInt(sci[2], 10)}}`;
+            }
+            return node.value;
+          }
+          case 'id':
+            return formatIdentifier(node.value);
+          case 'unary':
+            return `${node.op === '-' ? '-' : '+'}${astToTex(node.expr)}`;
+          case 'paren':
+            return `\\left(${astToTex(node.inner)}\\right)`;
+          case 'sqrt': {
+            const inner = unwrapParen(node.arg);
+            return `\\sqrt{${astToTex(inner)}}`;
+          }
+          case 'func': {
+            const inner = unwrapParen(node.arg);
+            return `${node.name}\\left(${astToTex(inner)}\\right)`;
+          }
+          case 'pow': {
+            const expInner = unwrapParen(node.exp);
+            return `${astToTex(node.base)}^{${astToTex(expInner)}}`;
+          }
+          case 'eq':
+            return `${astToTex(node.lhs)} = ${astToTex(node.rhs)}`;
+          case 'bin': {
+            if (node.op === '/') {
+              // Unwrap outer parentheses in numerator & denominator because the fraction bar groups them
+              const numTex = astToTex(unwrapParen(node.left));
+              const denTex = astToTex(unwrapParen(node.right));
+              return `\\frac{${numTex}}{${denTex}}`;
+            }
+            if (node.op === '*') {
+              return `${astToTex(node.left)} \\times ${astToTex(node.right)}`;
+            }
+            if (node.op === '·') {
+              return `${astToTex(node.left)} \\cdot ${astToTex(node.right)}`;
+            }
+            if (node.op === '∠') {
+              return `${astToTex(node.left)} \\angle ${astToTex(node.right)}`;
+            }
+            if (node.op === 'implicit') {
+              const lTex = astToTex(node.left);
+              const rTex = astToTex(node.right);
+              const needSpace = /\\[a-zA-Z]+$/.test(lTex) && /^[a-zA-Z]/.test(rTex);
+              return `${lTex}${needSpace ? ' ' : ''}${rTex}`;
+            }
+            return `${astToTex(node.left)} ${node.op} ${astToTex(node.right)}`;
+          }
+          default:
+            return '';
+        }
+      }
+
+      const ast = parseEquation();
+      if (pos === stream.length) {
+        return astToTex(ast);
+      }
+    } catch (_) {
+      // Partial / in-progress input fallback while typing
+    }
+
+    // Graceful partial-input LaTeX conversion while user is mid-expression
+    let fallback = norm
+      .replace(/sqrt\(([^()]*)\)/g, '\\sqrt{$1}')
+      .replace(/√([a-zA-Z0-9_.]+)/g, '\\sqrt{$1}')
+      .replace(/\^\{([^}]*)\}/g, '^{$1}')
+      .replace(/\^([+-]?[a-zA-Z0-9.]+)/g, '^{$1}')
+      .replace(/\*/g, ' \\times ')
+      .replace(/\bpi\b/g, '\\pi ')
+      .replace(/\btheta\b/g, '\\theta ')
+      .replace(/\bphi\b/g, '\\phi ')
+      .replace(/\bomega\b/g, '\\omega ')
+      .replace(/\bOmega\b/g, '\\Omega ')
+      .replace(/\btau\b/g, '\\tau ')
+      .replace(/([A-Za-z])_([a-zA-Z0-9]+)/g, '$1_{$2}');
+
+    return fallback;
+  }
+
+  function renderLiveFormulaPreview(rawText, previewEl) {
+    if (!previewEl) return;
+    const trimmed = (rawText || '').trim();
+    if (!trimmed) {
+      previewEl.innerHTML = `<span class="text-xs text-slate-500">Live maths preview appears as you type</span>`;
+      return;
+    }
+
+    const latex = typedToLatex(trimmed);
+    if (window.katex && typeof window.katex.render === 'function') {
+      try {
+        window.katex.render(latex, previewEl, {
+          throwOnError: false,
+          displayMode: false
+        });
+        return;
+      } catch (_) {}
+    }
+
+    previewEl.textContent = trimmed;
+  }
+
+  // =========================================================================
+  // GENEROUS FORMULA & TEXT NORMALISATION FOR GRADING
+  // =========================================================================
+  function canonicalizeFormulaString(raw) {
+    if (raw === null || raw === undefined) return '';
+    let s = String(raw).trim();
+
+    // Strip HTML tags and outer LaTeX delimiters
+    s = s.replace(/<[^>]*>/g, ' ');
+    s = s.replace(/\\\(|\\\)|\\\[|\\\]|\$\$/g, ' ').replace(/\$/g, ' ');
+
+    // Remove trailing unit annotations like \text{ A}, \text{ V}, \text{ W}, \Omega on equations
+    s = s.replace(/\\text\{\s*(?:A|V|W|Hz|F|H|s|rad\/s|dB|VA|VAR)\s*\}\s*$/i, '');
+    s = s.replace(/\\left|\\right|\\,|\\;|\\:|\\!|\\quad|\\qquad/g, '');
+    s = s.replace(/\\text\{([^}]*)\}/g, '$1').replace(/\\mathrm\{([^}]*)\}/g, '$1');
+
+    // Normalize LaTeX symbols & operators
+    s = s
+      .replace(/\\times|×|·|\\cdot/g, '*')
+      .replace(/\\div|÷/g, '/')
+      .replace(/−|–/g, '-')
+      .replace(/\\pi|π/g, 'pi')
+      .replace(/\\theta|θ/g, 'theta')
+      .replace(/\\phi|φ/g, 'phi')
+      .replace(/\\omega|ω/g, 'omega')
+      .replace(/\\Omega|Ω|ohms?|Ohms?/g, 'ohm')
+      .replace(/\\tau|τ/g, 'tau')
+      .replace(/\\degree|\^\{\\circ\}|\^\\circ|°/g, 'deg')
+      .replace(/\\angle|∠/g, '<')
+      .replace(/√\s*\(([^)]+)\)/g, 'sqrt($1)')
+      .replace(/\\sqrt\s*\{([^}]+)\}/g, 'sqrt($1)')
+      .replace(/√([a-zA-Z0-9_.]+)/g, 'sqrt($1)');
+
+    // Iteratively convert nested \frac{num}{den} into canonical (num)/(den)
+    let prev = '';
+    while (prev !== s) {
+      prev = s;
+      s = s.replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, num, den) => {
+        const nClean = num.trim();
+        const dClean = den.trim();
+        const nPart = /^[a-zA-Z0-9_.]+$/.test(nClean) ? nClean : `(${nClean})`;
+        const dPart = /^[a-zA-Z0-9_.]+$/.test(dClean) ? dClean : `(${dClean})`;
+        return `${nPart}/${dPart}`;
+      });
+    }
+
+    // Normalize braces in exponents & subscripts: x^{2} -> x^2, e^{-3t} -> e^(-3t), R_{1} -> r1
+    s = s
+      .replace(/\^\{([+-]?[a-zA-Z0-9.]+)\}/g, '^$1')
+      .replace(/\^\{([^{}]+)\}/g, '^($1)')
+      .replace(/_\{([^{}]+)\}/g, '$1')
+      .replace(/_([a-zA-Z0-9]+)/g, '$1');
+
+    // Remove all whitespace and lowercase
+    s = s.replace(/\s+/g, '').toLowerCase();
+
+    // Normalize multiplication: remove explicit '*' between adjacent variables/numbers/parens
+    // so 2*s == 2s, s*(2s+6) == s(2s+6), i*r == ir
+    s = s.replace(/\*/g, '');
+
+    // Strip redundant outer parentheses around single identifiers/numbers: (a) -> a, (10) -> 10
+    let pPrev = '';
+    while (pPrev !== s) {
+      pPrev = s;
+      s = s.replace(/\(([a-z0-9.]+)\)/g, '$1');
+    }
+
+    // Strip wrapping outer parentheses around the entire expression or RHS of '='
+    if (s.startsWith('(') && s.endsWith(')')) {
+      s = s.slice(1, -1);
+    }
+    const eqIdx = s.indexOf('=');
+    if (eqIdx > 0) {
+      const lhs = s.slice(0, eqIdx);
+      let rhs = s.slice(eqIdx + 1);
+      if (rhs.startsWith('(') && rhs.endsWith(')')) {
+        rhs = rhs.slice(1, -1);
+      }
+      s = `${lhs}=${rhs}`;
+    }
+
+    return s;
+  }
+
+  function compareFormulaOrText(userRaw, expectedRaw) {
+    const uNorm = canonicalizeFormulaString(userRaw);
+    const eNorm = canonicalizeFormulaString(expectedRaw);
+    if (!uNorm || !eNorm) return false;
+    if (uNorm === eNorm) return true;
+
+    // If expected answer is an equation "LHS = RHS" (e.g., "v = ir" or "i(s) = 24/(s(2s+6))"),
+    // also accept if the user typed only the RHS expression when unambiguous
+    const eqIdx = eNorm.indexOf('=');
+    if (eqIdx > 0 && !uNorm.includes('=')) {
+      const rhs = eNorm.slice(eqIdx + 1);
+      if (rhs && uNorm === rhs) return true;
+    }
+
+    return false;
+  }
+
+  // =========================================================================
+  // OPEN ANSWER SHAPE CLASSIFIER (Surveys every generated question)
+  // Returns one of:
+  //  - { type: 'single_numeric', label, baseUnit, expectedBaseValue, correctDisplay }
+  //  - { type: 'multi_numeric', parts: [{ label, baseUnit, expectedBaseValue }], orderIndependent, correctDisplay }
+  //  - { type: 'polar_complex', magUnit, expectedMagBase, expectedAngleDeg, correctDisplay }
+  //  - { type: 'formula_text', isFormula, correctDisplay }
+  // =========================================================================
+  const BASE_UNIT_SET = new Set([
+    '', 'Hz', 'H', 'F', 'A', 'V', 'W', 'Ω', 'Ohm', 'Ohms', 'ohm', 'ohms',
+    'VA', 'VAR', 'VAr', 's', 'sec', 'm', 'rad/s', 'rad', 'dB', '%', 'deg',
+    'C', 'J', 'N', 'm²', 'm^2', 'A/s', 'V/s', 'Wb', 'T', 'H/m', 'F/m', 'Ω·m', 'Ωm'
+  ]);
+
+  const SI_PREFIX_MULTIPLIERS = {
+    'p': 1e-12,
+    'n': 1e-9,
+    'μ': 1e-6,
+    'µ': 1e-6,
+    'u': 1e-6,
+    'm': 1e-3,
+    'k': 1e3,
+    'K': 1e3,
+    'M': 1e6,
+    'G': 1e9
+  };
+
+  function cleanLatexToPlain(rawText) {
+    if (rawText === null || rawText === undefined) return '';
+    return String(rawText)
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\\\(|\\\)|\\\[|\\\]|\$\$/g, ' ')
+      .replace(/\$/g, ' ')
+      .replace(/\\text\{([^}]*)\}/g, '$1')
+      .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+      .replace(/\\operatorname\{([^}]*)\}/g, '$1')
+      .replace(/\\Omega/g, 'Ω')
+      .replace(/\\omega/g, 'ω')
+      .replace(/\\mu/g, 'μ')
+      .replace(/\\Delta/g, 'Δ')
+      .replace(/\\tau/g, 'τ')
+      .replace(/\\theta/g, 'θ')
+      .replace(/\\phi/g, 'φ')
+      .replace(/\\pi/g, 'π')
+      .replace(/\\angle/g, '∠')
+      .replace(/\\degree|\^\{\\circ\}|\^\\circ|°/g, 'deg')
+      .replace(/\\,|\\;|\\:|\\!|\\quad|\\qquad/g, ' ')
+      .replace(/−|–/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function parseSingleQuantityToken(segment) {
+    let s = cleanLatexToPlain(segment);
+    if (!s) return null;
+
+    // Extract optional leading variable label: e.g. "I = 5 A", "I_1 = 3.5 A", "V_{rms} = 230.0 V", "Δ = -14"
+    let label = '';
+    const eqMatch = s.match(/^([A-Za-zΔωτθφ][A-Za-z0-9_{}]*)\s*=\s*(.+)$/);
+    if (eqMatch) {
+      label = eqMatch[1].replace(/[{}]/g, '');
+      s = eqMatch[2].trim();
+    }
+
+    // Disallow equations/functions/algebraic expressions with variables like t, s, cos, sin, e^
+    if (/\b(?:sin|cos|tan|log|ln)\b/i.test(s) || /\\frac/.test(s)) {
+      return null;
+    }
+
+    // Parse leading numeric value:
+    // Case 1: pure power of 10 (e.g. "10^{5}" or "10^-3")
+    let numVal = NaN;
+    let unitPart = '';
+
+    const purePowMatch = s.match(/^10\^\{?([+-]?\d+)\}?\s*(.*)$/);
+    const sciMatch = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*(?:\\times|times|×|\*)\s*10\^\{?([+-]?\d+)\}?\s*(.*)$/);
+    const numMatch = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(.*)$/);
+
+    if (sciMatch) {
+      const mantissa = parseFloat(sciMatch[1]);
+      const exp = parseInt(sciMatch[2], 10);
+      if (!isNaN(mantissa) && !isNaN(exp)) {
+        numVal = mantissa * Math.pow(10, exp);
+        unitPart = sciMatch[3] || '';
+      }
+    } else if (purePowMatch) {
+      const exp = parseInt(purePowMatch[1], 10);
+      if (!isNaN(exp)) {
+        numVal = Math.pow(10, exp);
+        unitPart = purePowMatch[2] || '';
+      }
+    } else if (numMatch) {
+      numVal = parseFloat(numMatch[1]);
+      unitPart = numMatch[2] || '';
+    }
+
+    if (isNaN(numVal) || !isFinite(numVal)) return null;
+
+    const u = unitPart.replace(/\s+/g, '');
+
+    if (BASE_UNIT_SET.has(u)) {
+      return {
+        label,
+        baseValue: numVal,
+        baseUnit: u
+      };
+    }
+
+    if (u.length >= 2 && Object.prototype.hasOwnProperty.call(SI_PREFIX_MULTIPLIERS, u[0])) {
+      const remUnit = u.slice(1);
+      if (remUnit && BASE_UNIT_SET.has(remUnit)) {
+        return {
+          label,
+          baseValue: numVal * SI_PREFIX_MULTIPLIERS[u[0]],
+          baseUnit: remUnit
+        };
+      }
+    }
+
+    if (u === 'k' || u === 'M') {
+      return {
+        label,
+        baseValue: numVal * SI_PREFIX_MULTIPLIERS[u],
+        baseUnit: ''
+      };
+    }
+
+    return null;
+  }
+
+  function classifyQuestionAnswer(questionObj) {
+    const correctOpt = questionObj && Array.isArray(questionObj.options)
+      ? questionObj.options.find(o => o.isCorrect)
+      : null;
+    const correctText = correctOpt ? correctOpt.text : (questionObj.correctAnswer || '');
+    const plain = cleanLatexToPlain(correctText);
+
+    // 1. Check Polar / Complex form: e.g. "50.00 ∠ 36.9deg Ω" or "50.00 Ω ∠ 36.9deg"
+    if (plain.includes('∠')) {
+      const polarParts = plain.split('∠');
+      if (polarParts.length === 2) {
+        const leftPart = polarParts[0].trim();
+        const rightPart = polarParts[1].trim();
+
+        const magParsed = parseSingleQuantityToken(leftPart);
+        // Right side has angle in deg plus optional trailing unit (e.g. "36.9deg Ω" or "36.9deg")
+        const angMatch = rightPart.match(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*deg\s*(.*)$/i);
+        if (magParsed && angMatch) {
+          const angleDeg = parseFloat(angMatch[1]);
+          const trailingUnit = (angMatch[2] || '').trim();
+          const finalUnit = magParsed.baseUnit || trailingUnit || '';
+          if (!isNaN(angleDeg)) {
+            return {
+              type: 'polar_complex',
+              magUnit: finalUnit,
+              expectedMagBase: magParsed.baseValue,
+              expectedAngleDeg: angleDeg,
+              correctDisplay: correctText
+            };
+          }
+        }
+      }
+    }
+
+    // 2. Check Multi-Part Numeric answers separated by ',' or ' and '
+    // e.g. "220 V, 1100 W" or "I = 2 A and I = 5 A" or "S = 2000 VA, PF = 0.85, P = 1700 W"
+    const hasMultiSep = plain.includes(',') || /\band\b/i.test(plain);
+    if (hasMultiSep) {
+      const rawSegments = plain.includes(',')
+        ? plain.split(',')
+        : plain.split(/\band\b/i);
+
+      if (rawSegments.length >= 2) {
+        const parsedParts = rawSegments.map(seg => parseSingleQuantityToken(seg.trim()));
+        if (parsedParts.every(p => p !== null)) {
+          // If all parts share the exact same non-empty label (e.g. quadratic roots "I = 2 A and I = 5 A"), allow any order
+          const labels = parsedParts.map(p => p.label);
+          const orderIndependent = !plain.includes(',') && labels[0] !== '' && labels.every(l => l === labels[0]);
+
+          const formattedParts = parsedParts.map((p, idx) => ({
+            label: p.label || (p.baseUnit ? `Value (${p.baseUnit})` : `Part ${idx + 1}`),
+            baseUnit: p.baseUnit,
+            expectedBaseValue: p.baseValue
+          }));
+
+          return {
+            type: 'multi_numeric',
+            parts: formattedParts,
+            orderIndependent,
+            correctDisplay: correctText
+          };
+        }
+      }
+    }
+
+    // 3. Check Single Numeric Value
+    const singleParsed = parseSingleQuantityToken(plain);
+    if (singleParsed) {
+      return {
+        type: 'single_numeric',
+        label: singleParsed.label,
+        baseUnit: singleParsed.baseUnit,
+        expectedBaseValue: singleParsed.baseValue,
+        correctDisplay: correctText
+      };
+    }
+
+    // 4. Word, concept, true/false, or formula / rearranged equation answer
+    const isFormula = /[=^/\\]|sin|cos|tan|sqrt|pi|theta|omega|tau/.test(correctText);
+    return {
+      type: 'formula_text',
+      isFormula,
+      correctDisplay: correctText
+    };
+  }
+
+  function isWithinTolerance(actualVal, expectedVal, absFloor = 1e-12) {
+    if (!isFinite(actualVal) || isNaN(actualVal)) return false;
+    // ±2% of the expected value, with only a tiny absolute floor so that
+    // nano-scale answers (e.g. 17 nF = 1.7e-8 F) are still graded properly:
+    // the old 0.05 floor accepted almost any small number as correct.
+    const tol = Math.max(Math.abs(expectedVal) * 0.02, absFloor);
+    return Math.abs(actualVal - expectedVal) <= tol;
+  }
+
+  // =========================================================================
+  // OPEN ANSWER INPUT RENDERER & HANDWRITING LAUNCHER
+  // Shared across Lesson Practice, Spaced Learning, and Mock Exam
+  // =========================================================================
+  const PREFIX_OPTIONS_HTML = `
+    <option value="1e-12">p (pico, ×10⁻¹²)</option>
+    <option value="1e-9">n (nano, ×10⁻⁹)</option>
+    <option value="1e-6">μ (micro, ×10⁻⁶)</option>
+    <option value="1e-3">m (milli, ×10⁻³)</option>
+    <option value="1" selected>none (base, ×1)</option>
+    <option value="1e3">k (kilo, ×10³)</option>
+    <option value="1e6">M (Mega, ×10⁶)</option>
+  `;
+
+  function buildOpenInputHTML(spec, prefixId, savedDraft = null, isMockExam = false) {
+    const enterHandler = isMockExam
+      ? `if (event.key === 'Enter') { event.preventDefault(); App.saveExamOpenAnswer(); }`
+      : `if (event.key === 'Enter') { event.preventDefault(); App.submitOpenAnswer(); }`;
+
+    const changeHandler = isMockExam
+      ? `App.onOpenInputChanged('${prefixId}', true)`
+      : `App.onOpenInputChanged('${prefixId}', false)`;
+
+    const submitActionBtn = isMockExam
+      ? `<button type="button" id="${prefixId}-submit" onclick="App.saveExamOpenAnswer()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow transition shrink-0">Save Answer</button>`
+      : `<button type="button" id="${prefixId}-submit" onclick="App.submitOpenAnswer()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow transition shrink-0">Submit Answer</button>`;
+
+    const formatHint = `<p class="text-[11px] text-slate-400">You can type <span class="font-mono text-slate-300">1/2</span>, <span class="font-mono text-slate-300">10^-3</span>, <span class="font-mono text-slate-300">1.5×10^6</span>, or <span class="font-mono text-slate-300">√2</span>.</p>`;
+
+    if (spec.type === 'single_numeric') {
+      const unitHint = spec.baseUnit
+        ? `Expected base unit: ${spec.baseUnit}${spec.label ? ` (${spec.label})` : ''}`
+        : `Dimensionless value${spec.label ? ` (${spec.label})` : ''}`;
+      const val0 = savedDraft && savedDraft.rawText !== undefined ? savedDraft.rawText : '';
+      const pref0 = savedDraft && savedDraft.prefixVal ? savedDraft.prefixVal : '1';
+
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label for="${prefixId}-val" class="text-xs font-bold uppercase tracking-wider text-indigo-300">
+            Numeric Answer (±2% tolerance)
+          </label>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-mono text-slate-400">${unitHint}</span>
+            <button type="button" onclick="App.openHandwritingForField('${prefixId}-val', '${prefixId}', ${isMockExam})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 flex items-center gap-1 transition">
+              <span>✍️</span> <span>Write by hand</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <input
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            id="${prefixId}-val"
+            value="${escapeAttr(val0)}"
+            placeholder="e.g. 42.5, 3/4, 1.5×10^-3..."
+            oninput="${changeHandler}"
+            onkeydown="${enterHandler}"
+            class="flex-grow bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-white"
+          />
+          <select
+            id="${prefixId}-prefix"
+            aria-label="SI Prefix"
+            onchange="${changeHandler}"
+            class="bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2.5 text-xs sm:text-sm font-mono font-bold text-indigo-300"
+          >
+            ${PREFIX_OPTIONS_HTML.replace(`value="${pref0}" selected`, `value="${pref0}" selected`).replace('value="1" selected', pref0 === '1' ? 'value="1" selected' : 'value="1"').replace(`value="${pref0}"`, `value="${pref0}" selected`)}
+          </select>
+          ${submitActionBtn}
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+          ${formatHint}
+          <div class="flex items-center gap-2 bg-slate-950/90 border border-slate-800 rounded-lg px-3 py-1.5 min-h-[34px]">
+            <span class="text-[10px] uppercase font-bold text-slate-500 shrink-0">Preview:</span>
+            <div id="${prefixId}-preview" class="text-sm text-amber-200 overflow-x-auto"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (spec.type === 'multi_numeric') {
+      const partDrafts = (savedDraft && Array.isArray(savedDraft.parts)) ? savedDraft.parts : [];
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">
+            Multi-Part Numeric Answer (${spec.parts.length} Values • ±2% each)
+          </span>
+          <span class="text-[11px] font-mono text-slate-400">Enter each value in its labelled unit</span>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-${Math.min(spec.parts.length, 3)}">
+          ${spec.parts.map((part, idx) => {
+            const pDraft = partDrafts[idx] || {};
+            const vStr = pDraft.rawText !== undefined ? pDraft.rawText : '';
+            const pSel = pDraft.prefixVal || '1';
+            const partLabelText = part.baseUnit
+              ? `${part.label} (${part.baseUnit})`
+              : `${part.label}`;
+            return `
+              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
+                <div class="flex items-center justify-between gap-1">
+                  <label for="${prefixId}-part-${idx}" class="text-xs font-bold text-slate-200">${partLabelText}</label>
+                  <button type="button" onclick="App.openHandwritingForField('${prefixId}-part-${idx}', '${prefixId}', ${isMockExam})" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold transition">
+                    ✍️ Hand
+                  </button>
+                </div>
+                <div class="flex gap-1.5">
+                  <input
+                    type="text"
+                    inputmode="text"
+                    autocomplete="off"
+                    id="${prefixId}-part-${idx}"
+                    value="${escapeAttr(vStr)}"
+                    placeholder="Value..."
+                    oninput="${changeHandler}"
+                    onkeydown="${enterHandler}"
+                    class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2.5 py-2 text-xs sm:text-sm font-mono text-white"
+                  />
+                  <select
+                    id="${prefixId}-part-prefix-${idx}"
+                    aria-label="SI Prefix for ${escapeAttr(partLabelText)}"
+                    onchange="${changeHandler}"
+                    class="bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-2 text-xs font-mono font-bold text-indigo-300 shrink-0"
+                  >
+                    ${PREFIX_OPTIONS_HTML.replace('value="1" selected', pSel === '1' ? 'value="1" selected' : 'value="1"').replace(`value="${pSel}"`, `value="${pSel}" selected`)}
+                  </select>
+                </div>
+                <div id="${prefixId}-part-preview-${idx}" class="text-xs text-amber-200 min-h-[22px] px-1 overflow-x-auto"></div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          ${formatHint}
+          ${submitActionBtn}
+        </div>
+      `;
+    }
+
+    if (spec.type === 'polar_complex') {
+      const magStr = savedDraft && savedDraft.magText !== undefined ? savedDraft.magText : '';
+      const magPref = savedDraft && savedDraft.magPrefix ? savedDraft.magPrefix : '1';
+      const angStr = savedDraft && savedDraft.angleText !== undefined ? savedDraft.angleText : '';
+
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">
+            Polar Vector Answer (Magnitude & Angle • ±2% tolerance)
+          </span>
+          <span class="text-[11px] font-mono text-slate-400">${spec.magUnit ? `Magnitude unit: ${spec.magUnit}` : ''}</span>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <!-- Magnitude Field -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-1">
+              <label for="${prefixId}-mag" class="text-xs font-bold text-slate-200">
+                Magnitude |Z| ${spec.magUnit ? `(${spec.magUnit})` : ''}
+              </label>
+              <button type="button" onclick="App.openHandwritingForField('${prefixId}-mag', '${prefixId}', ${isMockExam})" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold transition">
+                ✍️ Hand
+              </button>
+            </div>
+            <div class="flex gap-1.5">
+              <input
+                type="text"
+                inputmode="text"
+                autocomplete="off"
+                id="${prefixId}-mag"
+                value="${escapeAttr(magStr)}"
+                placeholder="e.g. 50 or √2500"
+                oninput="${changeHandler}"
+                onkeydown="${enterHandler}"
+                class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3 py-2 text-sm font-mono text-white"
+              />
+              <select
+                id="${prefixId}-mag-prefix"
+                aria-label="Magnitude SI Prefix"
+                onchange="${changeHandler}"
+                class="bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-2 text-xs font-mono font-bold text-indigo-300 shrink-0"
+              >
+                ${PREFIX_OPTIONS_HTML.replace('value="1" selected', magPref === '1' ? 'value="1" selected' : 'value="1"').replace(`value="${magPref}"`, `value="${magPref}" selected`)}
+              </select>
+            </div>
+            <div id="${prefixId}-mag-preview" class="text-xs text-amber-200 min-h-[22px] px-1 overflow-x-auto"></div>
+          </div>
+
+          <!-- Angle Field (Degrees) -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-1">
+              <label for="${prefixId}-ang" class="text-xs font-bold text-slate-200">
+                Phase Angle θ (degrees °)
+              </label>
+              <button type="button" onclick="App.openHandwritingForField('${prefixId}-ang', '${prefixId}', ${isMockExam})" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold transition">
+                ✍️ Hand
+              </button>
+            </div>
+            <input
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              id="${prefixId}-ang"
+              value="${escapeAttr(angStr)}"
+              placeholder="e.g. 36.87 or -53.1"
+              oninput="${changeHandler}"
+              onkeydown="${enterHandler}"
+              class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3 py-2 text-sm font-mono text-white"
+            />
+            <div id="${prefixId}-ang-preview" class="text-xs text-amber-200 min-h-[22px] px-1 overflow-x-auto"></div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          ${formatHint}
+          ${submitActionBtn}
+        </div>
+      `;
+    }
+
+    // Default: formula_text (Formula, rearranged equation, word, concept, true/false)
+    const textVal = savedDraft && savedDraft.rawText !== undefined ? savedDraft.rawText : '';
+    return `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <label for="${prefixId}-text" class="text-xs font-bold uppercase tracking-wider text-indigo-300">
+          ${spec.isFormula ? 'Formula / Algebraic Answer' : 'Concept / Text Answer'}
+        </label>
+        <button type="button" onclick="App.openHandwritingForField('${prefixId}-text', '${prefixId}', ${isMockExam})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 flex items-center gap-1 transition">
+          <span>✍️</span> <span>Write by hand</span>
+        </button>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <input
+          type="text"
+          autocomplete="off"
+          id="${prefixId}-text"
+          value="${escapeAttr(textVal)}"
+          placeholder="${spec.isFormula ? 'e.g. R = 1/(1/R1 + 1/R2) or 10/(s+3)' : 'Type your answer...'}"
+          oninput="${changeHandler}"
+          onkeydown="${enterHandler}"
+          class="flex-grow bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-white"
+        />
+        ${submitActionBtn}
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
+        <p class="text-[11px] text-slate-400">
+          ${spec.isFormula
+            ? 'Supports fractions <span class="font-mono text-slate-300">a/b</span>, nested fractions, powers <span class="font-mono text-slate-300">x^2</span>, subscripts <span class="font-mono text-slate-300">R_1</span>, roots <span class="font-mono text-slate-300">√</span>, and Greek symbols.'
+            : 'Case-insensitive and whitespace-insensitive comparison.'}
+        </p>
+        <div class="flex items-center gap-2 bg-slate-950/90 border border-slate-800 rounded-lg px-3 py-1.5 min-h-[36px]">
+          <span class="text-[10px] uppercase font-bold text-slate-500 shrink-0">Live Preview:</span>
+          <div id="${prefixId}-preview" class="text-sm sm:text-base text-amber-200 overflow-x-auto"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function escapeAttr(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function refreshAllPreviewsForPrefix(prefixId, spec) {
+    if (!spec) return;
+    if (spec.type === 'single_numeric') {
+      const inp = document.getElementById(`${prefixId}-val`);
+      const prev = document.getElementById(`${prefixId}-preview`);
+      if (inp && prev) renderLiveFormulaPreview(inp.value, prev);
+    } else if (spec.type === 'multi_numeric') {
+      spec.parts.forEach((_, idx) => {
+        const inp = document.getElementById(`${prefixId}-part-${idx}`);
+        const prev = document.getElementById(`${prefixId}-part-preview-${idx}`);
+        if (inp && prev) renderLiveFormulaPreview(inp.value, prev);
+      });
+    } else if (spec.type === 'polar_complex') {
+      const magInp = document.getElementById(`${prefixId}-mag`);
+      const magPrev = document.getElementById(`${prefixId}-mag-preview`);
+      const angInp = document.getElementById(`${prefixId}-ang`);
+      const angPrev = document.getElementById(`${prefixId}-ang-preview`);
+      if (magInp && magPrev) renderLiveFormulaPreview(magInp.value, magPrev);
+      if (angInp && angPrev) renderLiveFormulaPreview(angInp.value, angPrev);
+    } else {
+      const txtInp = document.getElementById(`${prefixId}-text`);
+      const prev = document.getElementById(`${prefixId}-preview`);
+      if (txtInp && prev) renderLiveFormulaPreview(txtInp.value, prev);
+    }
+  }
+
+  function onOpenInputChanged(prefixId, isMockExam) {
+    const spec = isMockExam
+      ? (examState.questions[examState.currentIndex]?.answerSpec || null)
+      : (quizQuestions[currentQuizIndex]?.answerSpec || null);
+
+    refreshAllPreviewsForPrefix(prefixId, spec);
+
+    if (isMockExam && examState.active) {
+      captureCurrentExamDraft(false);
+    }
+  }
+
+  function openHandwritingForField(inputId, prefixId, isMockExam) {
+    const targetInput = document.getElementById(inputId);
+    if (!targetInput || targetInput.disabled) return;
+    if (!window.HandwritingModule || typeof HandwritingModule.open !== 'function') return;
+
+    HandwritingModule.open(targetInput.value, (recognizedText) => {
+      targetInput.value = recognizedText;
+      onOpenInputChanged(prefixId, isMockExam);
+      targetInput.focus();
+    });
+  }
+
+  function evaluateOpenSubmission(spec, prefixId) {
+    const prefixLabelMap = {
+      '1e-12': 'p',
+      '1e-9': 'n',
+      '1e-6': 'μ',
+      '1e-3': 'm',
+      '1': '',
+      '1e3': 'k',
+      '1e6': 'M'
+    };
+
+    if (spec.type === 'single_numeric') {
+      const inp = document.getElementById(`${prefixId}-val`);
+      const pref = document.getElementById(`${prefixId}-prefix`);
+      if (!inp || !pref) return { valid: false, focusEl: inp };
+
+      const rawText = inp.value.trim();
+      const parsedVal = evaluateNumericExpression(rawText);
+      if (isNaN(parsedVal)) return { valid: false, focusEl: inp };
+
+      const mult = parseFloat(pref.value) || 1;
+      const userBase = parsedVal * mult;
+      const isCorrect = isWithinTolerance(userBase, spec.expectedBaseValue);
+      const sym = prefixLabelMap[pref.value] ?? '';
+      const displayStr = `${rawText} ${sym}${spec.baseUnit}`.trim();
+
+      return {
+        valid: true,
+        isCorrect,
+        userAnswerDisplay: displayStr,
+        draft: { rawText, prefixVal: pref.value }
+      };
+    }
+
+    if (spec.type === 'multi_numeric') {
+      const userBaseValues = [];
+      const displayParts = [];
+      const draftParts = [];
+
+      for (let i = 0; i < spec.parts.length; i++) {
+        const part = spec.parts[i];
+        const inp = document.getElementById(`${prefixId}-part-${i}`);
+        const pref = document.getElementById(`${prefixId}-part-prefix-${i}`);
+        if (!inp || !pref) return { valid: false, focusEl: inp };
+
+        const rawText = inp.value.trim();
+        const parsedVal = evaluateNumericExpression(rawText);
+        if (isNaN(parsedVal)) return { valid: false, focusEl: inp };
+
+        const mult = parseFloat(pref.value) || 1;
+        userBaseValues.push(parsedVal * mult);
+        const sym = prefixLabelMap[pref.value] ?? '';
+        const lbl = part.label ? `${part.label} = ` : '';
+        displayParts.push(`${lbl}${rawText} ${sym}${part.baseUnit}`.trim());
+        draftParts.push({ rawText, prefixVal: pref.value });
+      }
+
+      let isCorrect = false;
+      if (spec.orderIndependent && spec.parts.length === 2) {
+        const directMatch =
+          isWithinTolerance(userBaseValues[0], spec.parts[0].expectedBaseValue) &&
+          isWithinTolerance(userBaseValues[1], spec.parts[1].expectedBaseValue);
+        const swappedMatch =
+          isWithinTolerance(userBaseValues[0], spec.parts[1].expectedBaseValue) &&
+          isWithinTolerance(userBaseValues[1], spec.parts[0].expectedBaseValue);
+        isCorrect = directMatch || swappedMatch;
+      } else {
+        isCorrect = spec.parts.every((part, idx) =>
+          isWithinTolerance(userBaseValues[idx], part.expectedBaseValue)
+        );
+      }
+
+      return {
+        valid: true,
+        isCorrect,
+        userAnswerDisplay: displayParts.join(', '),
+        draft: { parts: draftParts }
+      };
+    }
+
+    if (spec.type === 'polar_complex') {
+      const magInp = document.getElementById(`${prefixId}-mag`);
+      const magPref = document.getElementById(`${prefixId}-mag-prefix`);
+      const angInp = document.getElementById(`${prefixId}-ang`);
+      if (!magInp || !magPref || !angInp) return { valid: false, focusEl: magInp };
+
+      const magText = magInp.value.trim();
+      const magVal = evaluateNumericExpression(magText);
+      if (isNaN(magVal)) return { valid: false, focusEl: magInp };
+
+      const angText = angInp.value.trim();
+      const angVal = evaluateNumericExpression(angText);
+      if (isNaN(angVal)) return { valid: false, focusEl: angInp };
+
+      const mult = parseFloat(magPref.value) || 1;
+      const userMagBase = magVal * mult;
+      const magOk = isWithinTolerance(userMagBase, spec.expectedMagBase);
+      const angOk = isWithinTolerance(angVal, spec.expectedAngleDeg, 0.5);
+      const isCorrect = magOk && angOk;
+
+      const sym = prefixLabelMap[magPref.value] ?? '';
+      const displayStr = `${magText} ${sym}${spec.magUnit} ∠ ${angText}°`.replace(/\s+/g, ' ').trim();
+
+      return {
+        valid: true,
+        isCorrect,
+        userAnswerDisplay: displayStr,
+        draft: { magText, magPrefix: magPref.value, angleText: angText }
+      };
+    }
+
+    // formula_text
+    const txtInp = document.getElementById(`${prefixId}-text`);
+    if (!txtInp) return { valid: false, focusEl: txtInp };
+    const rawText = txtInp.value.trim();
+    if (!rawText) return { valid: false, focusEl: txtInp };
+
+    const isCorrect = compareFormulaOrText(rawText, spec.correctDisplay);
+    return {
+      valid: true,
+      isCorrect,
+      userAnswerDisplay: rawText,
+      draft: { rawText }
+    };
+  }
+
+  function disableOpenInputs(prefixId) {
+    const container = document.getElementById(prefixId)?.parentElement || document.getElementById('quiz-open-answer-container');
+    if (!container) return;
+    container.querySelectorAll('input, select, button').forEach(el => {
+      el.disabled = true;
+    });
   }
 
   // =========================================================================
@@ -765,12 +2077,11 @@ const App = (function () {
     }
 
     if (resetQuiz || quizQuestions.length === 0) {
-      examInputMode = false;
-      updateExamInputToggleUI();
       quizQuestions = [];
       for (let i = 0; i < 10; i++) {
         const q = topic.generateQuestion(i);
         q.topicId = topic.id;
+        q.answerSpec = classifyQuestionAnswer(q);
         quizQuestions.push(q);
       }
       currentQuizIndex = 0;
@@ -942,8 +2253,6 @@ const App = (function () {
     }
 
     quizMode = 'spaced';
-    examInputMode = false;
-    updateExamInputToggleUI();
     quizQuestions = [];
     currentQuizIndex = 0;
     roundScore = 0;
@@ -960,6 +2269,7 @@ const App = (function () {
       const picked = weightedPool[Math.floor(Math.random() * weightedPool.length)];
       const q = picked.topic.generateQuestion(i + Math.floor(Math.random() * 10));
       q.topicId = picked.topic.id;
+      q.answerSpec = classifyQuestionAnswer(q);
       q.spacedReason = picked.stats.mastery < 50
         ? `⚠️ Weak Mastery (${picked.stats.mastery}%) — Priority Review`
         : (picked.isDue ? `⏰ Scheduled Spaced Review` : `🔄 Active Recall Check`);
@@ -985,7 +2295,7 @@ const App = (function () {
   }
 
   // =========================================================================
-  // TIMED HNC MOCK EXAM MODE (20 Qs • 60 Minutes • Full Review & Mastery Sync)
+  // TIMED HNC MOCK EXAM MODE (20 Qs • 60 Minutes • Open Answer Inputs)
   // =========================================================================
   function showMockExamSetup() {
     if (!confirmAbandonExam()) return;
@@ -1004,11 +2314,11 @@ const App = (function () {
           <div class="border-b border-slate-700 pb-4 space-y-1.5">
             <div class="flex items-center gap-2">
               <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/40">Exam Simulation</span>
-              <span class="text-xs text-slate-400 font-mono">20 Questions • 60 Minutes</span>
+              <span class="text-xs text-slate-400 font-mono">20 Open-Answer Questions • 60 Minutes</span>
             </div>
             <h2 class="text-xl sm:text-2xl font-black text-white">📝 Timed Engineering Maths Mock Exam</h2>
             <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Test yourself under realistic exam conditions. Solutions are withheld until final submission, navigation outside the exam is locked, and your completed questions automatically update your Mastery & Spaced Learning profile.
+              Work out every answer and enter it directly—no multiple-choice hints. Solutions are withheld until final submission, navigation outside the exam is locked, and attempted questions automatically update your Mastery & Spaced Learning profile.
             </p>
           </div>
 
@@ -1043,8 +2353,8 @@ const App = (function () {
               <span><strong>60:00 Countdown:</strong> Always visible at the top; auto-submits at 0:00.</span>
             </div>
             <div class="flex items-start gap-2">
-              <span class="text-indigo-400 font-bold">🧭</span>
-              <span><strong>Free Question Jump:</strong> Move back & forward freely and review answered status.</span>
+              <span class="text-indigo-400 font-bold">✏️</span>
+              <span><strong>Open Inputs & Handwriting:</strong> Type fractions, powers, formulas, or write by hand.</span>
             </div>
             <div class="flex items-start gap-2">
               <span class="text-rose-400 font-bold">🔒</span>
@@ -1116,6 +2426,7 @@ const App = (function () {
     const finalTopics = shuffleArray(pickedTopics);
     return finalTopics.map((topic, idx) => {
       const rawQ = topic.generateQuestion(idx + Math.floor(Math.random() * 25));
+      const answerSpec = classifyQuestionAnswer(rawQ);
       return {
         index: idx,
         topicId: topic.id,
@@ -1128,8 +2439,11 @@ const App = (function () {
         question: rawQ.question,
         unitBanner: rawQ.unitBanner,
         explanation: rawQ.explanation,
-        shuffledOptions: shuffleArray(rawQ.options),
-        selectedOptionIndex: null
+        answerSpec,
+        userDraft: null,
+        userAnswerDisplay: null,
+        isCorrect: false,
+        isAnswered: false
       };
     });
   }
@@ -1209,8 +2523,8 @@ const App = (function () {
           <!-- SCRATCHPAD SLOT (Shared whiteboard with PNG export & fullscreen) -->
           <div id="exam-scratchpad-slot"></div>
 
-          <!-- Answer Options (Always multiple-choice during Mock Exam) -->
-          <div id="exam-options" class="grid gap-3 sm:grid-cols-2"></div>
+          <!-- OPEN ANSWER INPUT CONTAINER (No correctness feedback during exam) -->
+          <div id="exam-open-answer-container" class="bg-slate-900/95 p-4 sm:p-5 rounded-xl border border-indigo-500/40 space-y-3.5"></div>
 
           <!-- Previous / Next / Submit Footer -->
           <div class="flex flex-wrap justify-between items-center gap-3 pt-3 border-t border-slate-800">
@@ -1299,14 +2613,14 @@ const App = (function () {
     const countEl = document.getElementById('exam-answered-count');
     if (!navGrid) return;
 
-    const answeredCount = examState.questions.filter(q => q.selectedOptionIndex !== null).length;
+    const answeredCount = examState.questions.filter(q => q.isAnswered).length;
     if (countEl) {
       countEl.innerText = `Answered: ${answeredCount} / ${EXAM_QUESTION_COUNT}`;
     }
 
     navGrid.innerHTML = examState.questions.map((q, idx) => {
       const isCurrent = idx === examState.currentIndex;
-      const isAnswered = q.selectedOptionIndex !== null;
+      const isAnswered = q.isAnswered;
 
       let btnClass = 'h-7 rounded text-[11px] font-mono font-bold transition flex items-center justify-center ';
       if (isCurrent && isAnswered) {
@@ -1323,9 +2637,74 @@ const App = (function () {
     }).join('');
   }
 
+  function captureCurrentExamDraft(showSavedToast = false) {
+    if (!examState.active) return;
+    const idx = examState.currentIndex;
+    const q = examState.questions[idx];
+    if (!q || !q.answerSpec) return;
+
+    const spec = q.answerSpec;
+    // Save raw draft fields regardless of whether expression is complete yet
+    if (spec.type === 'single_numeric') {
+      const inp = document.getElementById('exam-ans-val');
+      const pref = document.getElementById('exam-ans-prefix');
+      if (inp && pref) {
+        q.userDraft = { rawText: inp.value, prefixVal: pref.value };
+      }
+    } else if (spec.type === 'multi_numeric') {
+      const parts = spec.parts.map((_, pIdx) => {
+        const inp = document.getElementById(`exam-ans-part-${pIdx}`);
+        const pref = document.getElementById(`exam-ans-part-prefix-${pIdx}`);
+        return { rawText: inp ? inp.value : '', prefixVal: pref ? pref.value : '1' };
+      });
+      q.userDraft = { parts };
+    } else if (spec.type === 'polar_complex') {
+      const magInp = document.getElementById('exam-ans-mag');
+      const magPref = document.getElementById('exam-ans-mag-prefix');
+      const angInp = document.getElementById('exam-ans-ang');
+      q.userDraft = {
+        magText: magInp ? magInp.value : '',
+        magPrefix: magPref ? magPref.value : '1',
+        angleText: angInp ? angInp.value : ''
+      };
+    } else {
+      const txtInp = document.getElementById('exam-ans-text');
+      if (txtInp) {
+        q.userDraft = { rawText: txtInp.value };
+      }
+    }
+
+    const evalRes = evaluateOpenSubmission(spec, 'exam-ans');
+    if (evalRes.valid) {
+      q.isAnswered = true;
+      q.isCorrect = evalRes.isCorrect;
+      q.userAnswerDisplay = evalRes.userAnswerDisplay;
+      if (showSavedToast) {
+        const saveBtn = document.getElementById('exam-ans-submit');
+        if (saveBtn) {
+          const orig = saveBtn.innerText;
+          saveBtn.innerText = '✓ Saved';
+          setTimeout(() => { saveBtn.innerText = orig; }, 1000);
+        }
+      }
+    } else {
+      q.isAnswered = false;
+      q.isCorrect = false;
+      q.userAnswerDisplay = null;
+    }
+
+    renderExamNavGrid();
+  }
+
+  function saveExamOpenAnswer() {
+    captureCurrentExamDraft(true);
+  }
+
   function goToExamQuestion(targetIdx) {
     if (!examState.active) return;
     if (targetIdx < 0 || targetIdx >= examState.questions.length) return;
+
+    captureCurrentExamDraft(false);
 
     if (window.Scratchpad && typeof Scratchpad.getStrokes === 'function') {
       examState.scratchpadStrokes[examState.currentIndex] = Scratchpad.getStrokes();
@@ -1397,26 +2776,11 @@ const App = (function () {
       }
     }
 
-    const optionsEl = document.getElementById('exam-options');
-    if (optionsEl) {
-      optionsEl.innerHTML = q.shuffledOptions.map((opt, optIdx) => {
-        const isSelected = q.selectedOptionIndex === optIdx;
-        const btnStyle = isSelected
-          ? 'bg-indigo-950/90 border-2 border-indigo-400 text-white shadow-md'
-          : 'bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100';
-        const badgeStyle = isSelected
-          ? 'bg-indigo-600 text-white font-bold'
-          : 'bg-slate-800 text-slate-400';
-
-        return `
-          <button type="button" onclick="App.selectExamOption(${optIdx})" class="text-left p-4 rounded-xl ${btnStyle} text-sm transition flex items-center justify-between gap-2">
-            <span>${opt.text}</span>
-            <span class="shrink-0 text-xs px-2 py-1 rounded font-mono ${badgeStyle}">
-              ${isSelected ? '✓ ' : ''}${String.fromCharCode(65 + optIdx)}
-            </span>
-          </button>
-        `;
-      }).join('');
+    // Render Open Answer Input (NO correctness feedback during exam)
+    const openAnsBox = document.getElementById('exam-open-answer-container');
+    if (openAnsBox) {
+      openAnsBox.innerHTML = buildOpenInputHTML(q.answerSpec, 'exam-ans', q.userDraft, true);
+      refreshAllPreviewsForPrefix('exam-ans', q.answerSpec);
     }
 
     if (window.Scratchpad && typeof Scratchpad.setStrokes === 'function') {
@@ -1442,18 +2806,10 @@ const App = (function () {
     if (examContainer) renderMath(examContainer);
   }
 
-  function selectExamOption(optIdx) {
-    if (!examState.active) return;
-    const q = examState.questions[examState.currentIndex];
-    if (!q) return;
-
-    q.selectedOptionIndex = (q.selectedOptionIndex === optIdx) ? null : optIdx;
-    renderExamQuestion();
-  }
-
   function confirmSubmitExam() {
     if (!examState.active) return;
-    const unanswered = examState.questions.filter(q => q.selectedOptionIndex === null).length;
+    captureCurrentExamDraft(false);
+    const unanswered = examState.questions.filter(q => !q.isAnswered).length;
     const msg = unanswered > 0
       ? `You still have ${unanswered} unanswered question${unanswered === 1 ? '' : 's'}.\n\nSubmit your Mock Exam now for grading?`
       : `All ${EXAM_QUESTION_COUNT} questions answered.\n\nSubmit your Mock Exam now for grading?`;
@@ -1468,6 +2824,9 @@ const App = (function () {
   }
 
   function submitMockExam(isAutoSubmit = false) {
+    if (examState.active) {
+      captureCurrentExamDraft(false);
+    }
     stopExamTimer();
     examState.active = false;
     setExamHeaderLockUI(false);
@@ -1486,8 +2845,8 @@ const App = (function () {
     const moduleMap = {};
 
     examState.questions.forEach((q) => {
-      const wasAnswered = q.selectedOptionIndex !== null;
-      const isCorrect = wasAnswered && Boolean(q.shuffledOptions[q.selectedOptionIndex]?.isCorrect);
+      const wasAnswered = Boolean(q.isAnswered);
+      const isCorrect = wasAnswered && Boolean(q.isCorrect);
 
       if (isCorrect) totalCorrect += 1;
 
@@ -1642,10 +3001,9 @@ const App = (function () {
 
           <div id="exam-review-list" class="space-y-4">
             ${examState.questions.map((q, idx) => {
-              const wasAnswered = q.selectedOptionIndex !== null;
-              const userOpt = wasAnswered ? q.shuffledOptions[q.selectedOptionIndex] : null;
-              const isCorrect = Boolean(userOpt?.isCorrect);
-              const correctOpt = q.shuffledOptions.find(o => o.isCorrect);
+              const wasAnswered = Boolean(q.isAnswered);
+              const isCorrect = wasAnswered && Boolean(q.isCorrect);
+              const correctDisplay = q.answerSpec ? q.answerSpec.correctDisplay : '';
 
               const statusTag = isCorrect
                 ? `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">✓ Correct</span>`
@@ -1671,11 +3029,11 @@ const App = (function () {
                   <div class="grid gap-2 sm:grid-cols-2 text-xs">
                     <div class="p-3 rounded-lg border ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : (wasAnswered ? 'bg-rose-950/40 border-rose-500/40 text-rose-200' : 'bg-slate-950 border-slate-800 text-slate-400')}">
                       <div class="font-bold uppercase text-[10px] opacity-80 mb-1">Your Answer:</div>
-                      <div>${wasAnswered ? userOpt.text : 'No answer selected'}</div>
+                      <div class="font-mono">${wasAnswered ? q.userAnswerDisplay : 'No answer entered'}</div>
                     </div>
                     <div class="p-3 rounded-lg border bg-emerald-950/30 border-emerald-500/40 text-emerald-200">
                       <div class="font-bold uppercase text-[10px] opacity-80 mb-1">Correct Answer:</div>
-                      <div>${correctOpt ? correctOpt.text : ''}</div>
+                      <div>${correctDisplay}</div>
                     </div>
                   </div>
 
@@ -1716,251 +3074,7 @@ const App = (function () {
   }
 
   // =========================================================================
-  // FREE-TEXT NUMERIC ENTRY ("EXAM INPUT MODE") PARSER & GRADING
-  // =========================================================================
-  const BASE_UNIT_SET = new Set([
-    '', 'Hz', 'H', 'F', 'A', 'V', 'W', 'Ω', 'Ohm', 'Ohms', 'ohm', 'ohms',
-    'VA', 'VAR', 'VAr', 's', 'sec', 'm', 'rad/s', 'rad', 'dB', '%', 'deg',
-    'C', 'J', 'N', 'm²', 'm^2', 'A/s', 'V/s', 'Wb', 'T', 'H/m', 'F/m', 'Ω·m', 'Ωm'
-  ]);
-
-  const SI_PREFIX_MULTIPLIERS = {
-    'p': 1e-12,
-    'n': 1e-9,
-    'μ': 1e-6,
-    'µ': 1e-6,
-    'u': 1e-6,
-    'm': 1e-3,
-    'k': 1e3,
-    'K': 1e3,
-    'M': 1e6,
-    'G': 1e9
-  };
-
-  function parseEngineeringValue(rawText) {
-    if (rawText === null || rawText === undefined) return null;
-
-    let s = String(rawText).trim();
-    // Strip HTML tags and LaTeX math wrappers/formatting
-    s = s.replace(/<[^>]*>/g, ' ');
-    s = s.replace(/\\\(|\\\)|\\\[|\\\]|\$\$/g, ' ').replace(/\$/g, ' ');
-    s = s
-      .replace(/\\text\{([^}]*)\}/g, '$1')
-      .replace(/\\mathrm\{([^}]*)\}/g, '$1')
-      .replace(/\\operatorname\{([^}]*)\}/g, '$1')
-      .replace(/\\Omega/g, 'Ω')
-      .replace(/\\omega/g, 'Ω')
-      .replace(/\\mu/g, 'μ')
-      .replace(/\\degree|\^\{\\circ\}|\^\\circ|°/g, 'deg')
-      .replace(/\\,|\\;|\\:|\\!|\\quad|\\qquad|\\/g, ' ')
-      .replace(/−|–/g, '-')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    if (!s) return null;
-
-    // Extract leading numeric value (either a * 10^b or standard decimal/scientific)
-    let numVal = NaN;
-    let unitPart = '';
-
-    const sciMatch = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*(?:times|×|\*)\s*10\^\{?([+-]?\d+)\}?\s*(.*)$/);
-    if (sciMatch) {
-      const mantissa = parseFloat(sciMatch[1]);
-      const exp = parseInt(sciMatch[2], 10);
-      if (!isNaN(mantissa) && !isNaN(exp)) {
-        numVal = mantissa * Math.pow(10, exp);
-        unitPart = sciMatch[3] || '';
-      }
-    } else {
-      const numMatch = s.match(/^([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(.*)$/);
-      if (numMatch) {
-        numVal = parseFloat(numMatch[1]);
-        unitPart = numMatch[2] || '';
-      }
-    }
-
-    if (isNaN(numVal) || !isFinite(numVal)) return null;
-
-    // Clean whitespace inside unit remainder (e.g. "k Hz" -> "kHz")
-    const u = unitPart.replace(/\s+/g, '');
-
-    // Reject multi-part answers, complex vectors (+j / ∠), equations, or algebraic variables
-    if (BASE_UNIT_SET.has(u)) {
-      return {
-        rawNumber: numVal,
-        prefixMultiplier: 1,
-        baseValue: numVal,
-        baseUnit: u,
-        originalText: rawText
-      };
-    }
-
-    if (u.length >= 2 && Object.prototype.hasOwnProperty.call(SI_PREFIX_MULTIPLIERS, u[0])) {
-      const remUnit = u.slice(1);
-      if (remUnit && BASE_UNIT_SET.has(remUnit)) {
-        const mult = SI_PREFIX_MULTIPLIERS[u[0]];
-        return {
-          rawNumber: numVal,
-          prefixMultiplier: mult,
-          baseValue: numVal * mult,
-          baseUnit: remUnit,
-          originalText: rawText
-        };
-      }
-    }
-
-    if (u === 'k' || u === 'M') {
-      const mult = SI_PREFIX_MULTIPLIERS[u];
-      return {
-        rawNumber: numVal,
-        prefixMultiplier: mult,
-        baseValue: numVal * mult,
-        baseUnit: '',
-        originalText: rawText
-      };
-    }
-
-    return null;
-  }
-
-  function updateExamInputToggleUI() {
-    const btn = document.getElementById('btn-exam-input-toggle');
-    const dot = document.getElementById('exam-input-toggle-dot');
-    const stateText = document.getElementById('exam-input-toggle-state');
-
-    if (btn) {
-      btn.setAttribute('aria-pressed', examInputMode ? 'true' : 'false');
-      btn.className = examInputMode
-        ? 'px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400 flex items-center gap-1.5 transition shadow-sm'
-        : 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 flex items-center gap-1.5 transition';
-    }
-    if (dot) {
-      dot.className = examInputMode
-        ? 'w-2 h-2 rounded-full bg-emerald-300'
-        : 'w-2 h-2 rounded-full bg-slate-500';
-    }
-    if (stateText) {
-      stateText.innerText = examInputMode ? 'ON' : 'OFF';
-    }
-  }
-
-  function syncExamInputUI() {
-    const q = quizQuestions[currentQuizIndex];
-    const optionsContainer = document.getElementById('quiz-options');
-    const numericBox = document.getElementById('quiz-numeric-entry');
-    const fallbackBadge = document.getElementById('exam-input-fallback-badge');
-    const unitHint = document.getElementById('quiz-expected-unit-hint');
-
-    updateExamInputToggleUI();
-
-    if (!q || !optionsContainer || !numericBox) return;
-
-    const correctOpt = q.options.find(o => o.isCorrect);
-    const parsedExpected = correctOpt ? parseEngineeringValue(correctOpt.text) : null;
-    const fallbackMsg = document.getElementById('quiz-numeric-fallback');
-    const inputRow = document.getElementById('quiz-numeric-input-row');
-
-    if (!examInputMode) {
-      optionsContainer.classList.remove('hidden');
-      numericBox.classList.add('hidden');
-      fallbackBadge?.classList.add('hidden');
-      return;
-    }
-
-    // Exam Input Mode is ON: fall back to multiple-choice if options cannot be parsed as numbers.
-    // Show the box with a plain explanation instead of silently leaving the
-    // options visible — otherwise the toggle looks like it does nothing.
-    if (!parsedExpected) {
-      optionsContainer.classList.remove('hidden');
-      numericBox.classList.remove('hidden');
-      inputRow?.classList.add('hidden');
-      fallbackMsg?.classList.remove('hidden');
-      fallbackBadge?.classList.remove('hidden');
-      if (unitHint) unitHint.innerText = '';
-      return;
-    }
-
-    // Valid numeric question: hide A/B/C/D buttons and show numeric entry + SI prefix selector
-    optionsContainer.classList.add('hidden');
-    numericBox.classList.remove('hidden');
-    inputRow?.classList.remove('hidden');
-    fallbackMsg?.classList.add('hidden');
-    fallbackBadge?.classList.add('hidden');
-
-    if (unitHint) {
-      unitHint.innerText = parsedExpected.baseUnit
-        ? `Expected base unit: ${parsedExpected.baseUnit}`
-        : 'Dimensionless value';
-    }
-  }
-
-  function toggleExamInputMode() {
-    examInputMode = !examInputMode;
-    syncExamInputUI();
-    if (examInputMode && !currentQuestionAnswered) {
-      const inputEl = document.getElementById('quiz-numeric-input');
-      if (inputEl && !inputEl.disabled) {
-        inputEl.focus();
-      }
-    }
-  }
-
-  function submitExamInput() {
-    if (currentQuestionAnswered) return;
-
-    const inputEl = document.getElementById('quiz-numeric-input');
-    const prefixEl = document.getElementById('quiz-prefix-select');
-    const submitBtn = document.getElementById('btn-submit-numeric');
-    if (!inputEl || !prefixEl) return;
-
-    const rawVal = parseFloat(inputEl.value);
-    if (isNaN(rawVal) || !isFinite(rawVal)) {
-      inputEl.focus();
-      return;
-    }
-
-    const q = quizQuestions[currentQuizIndex];
-    const correctOpt = q ? q.options.find(o => o.isCorrect) : null;
-    const expected = correctOpt ? parseEngineeringValue(correctOpt.text) : null;
-    if (!expected) return;
-
-    const prefixMult = parseFloat(prefixEl.value) || 1;
-    const userBaseValue = rawVal * prefixMult;
-    const expectedBaseValue = expected.baseValue;
-
-    let isCorrect = false;
-    if (Math.abs(expectedBaseValue) === 0) {
-      isCorrect = Math.abs(userBaseValue) <= 1e-9;
-    } else {
-      const tolerance = Math.abs(expectedBaseValue) * 0.02; // ±2% tolerance
-      isCorrect = Math.abs(userBaseValue - expectedBaseValue) <= tolerance;
-    }
-
-    currentQuestionAnswered = true;
-    inputEl.disabled = true;
-    prefixEl.disabled = true;
-    if (submitBtn) submitBtn.disabled = true;
-
-    const prefixLabelMap = {
-      '1e-12': 'p',
-      '1e-9': 'n',
-      '1e-6': 'μ',
-      '1e-3': 'm',
-      '1': '',
-      '1e3': 'k',
-      '1e6': 'M'
-    };
-    const chosenPrefixSymbol = prefixLabelMap[prefixEl.value] ?? '';
-    const userFormatted = `${rawVal} ${chosenPrefixSymbol}${expected.baseUnit}`.trim();
-
-    finalizeQuizAnswer(isCorrect, {
-      userAnswerDisplay: userFormatted,
-      correctAnswerDisplay: correctOpt.text
-    });
-  }
-
-  // =========================================================================
-  // QUIZ RENDERING & DYNAMIC MASTERY FEEDBACK
+  // QUIZ RENDERING & OPEN ANSWER SUBMISSION (PRACTICE & SPACED LEARNING)
   // =========================================================================
   function shuffleArray(array) {
     const arr = [...array];
@@ -1976,6 +3090,10 @@ const App = (function () {
     currentQuestionAnswered = false;
 
     const q = quizQuestions[currentQuizIndex];
+    if (!q.answerSpec) {
+      q.answerSpec = classifyQuestionAnswer(q);
+    }
+    const spec = q.answerSpec;
     const activeTopicId = q.topicId || state.currentTopicId;
     const topic = CurriculumModule.getTopicById(activeTopicId);
 
@@ -1993,6 +3111,17 @@ const App = (function () {
       titleEl.innerHTML = quizMode === 'spaced'
         ? `${topic.title} <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('lesson');" class="ml-2 text-indigo-400 hover:text-indigo-300 underline font-semibold">(Open Lesson)</button>`
         : topic.title;
+    }
+
+    const shapeTag = document.getElementById('quiz-answer-shape-tag');
+    if (shapeTag) {
+      const shapeLabels = {
+        single_numeric: 'Numeric Entry (±2%)',
+        multi_numeric: `${spec.parts ? spec.parts.length : 2}-Part Numeric (±2%)`,
+        polar_complex: 'Polar Vector (|Z| ∠ θ°)',
+        formula_text: spec.isFormula ? 'Formula / Equation' : 'Concept / Text'
+      };
+      shapeTag.innerText = shapeLabels[spec.type] || 'Open Answer';
     }
 
     const liveBarEl = document.getElementById('quiz-live-mastery');
@@ -2031,34 +3160,18 @@ const App = (function () {
       }
     }
 
-    const shuffled = shuffleArray(q.options);
-    const optionsContainer = document.getElementById('quiz-options');
-    if (optionsContainer) {
-      optionsContainer.innerHTML = shuffled.map((opt, idx) => `
-        <button onclick="App.checkAnswer(${opt.isCorrect}, this)" class="quiz-opt-btn text-left p-4 rounded-xl bg-slate-900 hover:bg-slate-700/80 border border-slate-700 text-sm text-slate-100 transition flex items-center justify-between gap-2">
-          <span>${opt.text}</span>
-          <span class="shrink-0 text-xs px-2 py-1 bg-slate-800 rounded text-slate-400 font-mono">${String.fromCharCode(65 + idx)}</span>
-        </button>
-      `).join('');
+    // Render Open Answer Input
+    const openBox = document.getElementById('quiz-open-answer-container');
+    const summaryBox = document.getElementById('quiz-round-summary');
+    if (summaryBox) {
+      summaryBox.classList.add('hidden');
+      summaryBox.innerHTML = '';
     }
-
-    // Reset numeric entry controls for the new question
-    const inputEl = document.getElementById('quiz-numeric-input');
-    const prefixEl = document.getElementById('quiz-prefix-select');
-    const submitBtn = document.getElementById('btn-submit-numeric');
-    if (inputEl) {
-      inputEl.value = '';
-      inputEl.disabled = false;
+    if (openBox) {
+      openBox.classList.remove('hidden');
+      openBox.innerHTML = buildOpenInputHTML(spec, 'quiz-ans', null, false);
+      refreshAllPreviewsForPrefix('quiz-ans', spec);
     }
-    if (prefixEl) {
-      prefixEl.value = '1';
-      prefixEl.disabled = false;
-    }
-    if (submitBtn) {
-      submitBtn.disabled = false;
-    }
-
-    syncExamInputUI();
 
     document.getElementById('quiz-explanation')?.classList.add('hidden');
     document.getElementById('quiz-next-btn')?.classList.add('hidden');
@@ -2070,10 +3183,29 @@ const App = (function () {
     if (practiceEl) renderMath(practiceEl);
   }
 
-  function finalizeQuizAnswer(isCorrect, numericSummary = null) {
-    const buttons = document.querySelectorAll('.quiz-opt-btn');
-    buttons.forEach(b => b.disabled = true);
+  function submitOpenAnswer() {
+    if (currentQuestionAnswered) return;
 
+    const q = quizQuestions[currentQuizIndex];
+    if (!q) return;
+    const spec = q.answerSpec || classifyQuestionAnswer(q);
+
+    const evalRes = evaluateOpenSubmission(spec, 'quiz-ans');
+    if (!evalRes.valid) {
+      if (evalRes.focusEl) evalRes.focusEl.focus();
+      return;
+    }
+
+    currentQuestionAnswered = true;
+    disableOpenInputs('quiz-ans');
+
+    finalizeQuizAnswer(evalRes.isCorrect, {
+      userAnswerDisplay: evalRes.userAnswerDisplay,
+      correctAnswerDisplay: spec.correctDisplay
+    });
+  }
+
+  function finalizeQuizAnswer(isCorrect, answerSummary = null) {
     const q = quizQuestions[currentQuizIndex];
     const activeTopicId = q.topicId || state.currentTopicId;
     const prevStats = getTopicStats(activeTopicId);
@@ -2097,16 +3229,16 @@ const App = (function () {
 
     updateScoreDisplay();
 
-    const numericBannerHtml = numericSummary
+    const comparisonHtml = answerSummary
       ? `
         <div class="grid gap-2 sm:grid-cols-2 text-xs pt-1">
           <div class="p-2.5 rounded-lg border ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/40 border-rose-500/40 text-rose-200'}">
             <span class="font-bold uppercase text-[10px] opacity-80 block">Your Entry:</span>
-            <span class="font-mono font-bold">${numericSummary.userAnswerDisplay}</span>
+            <span class="font-mono font-bold">${answerSummary.userAnswerDisplay}</span>
           </div>
           <div class="p-2.5 rounded-lg border bg-emerald-950/30 border-emerald-500/40 text-emerald-200">
-            <span class="font-bold uppercase text-[10px] opacity-80 block">Correct Value (±2%):</span>
-            <span class="font-semibold">${numericSummary.correctAnswerDisplay}</span>
+            <span class="font-bold uppercase text-[10px] opacity-80 block">Correct Answer:</span>
+            <span class="font-semibold">${answerSummary.correctAnswerDisplay}</span>
           </div>
         </div>
       `
@@ -2123,7 +3255,7 @@ const App = (function () {
             Topic ${activeTopicId} Mastery: ${prevMastery}% → ${newStats.mastery}% (${deltaStr})
           </span>
         </div>
-        ${numericBannerHtml}
+        ${comparisonHtml}
         <div class="text-xs sm:text-sm text-slate-200 space-y-2 leading-relaxed pt-1">
           ${q.explanation}
         </div>
@@ -2139,33 +3271,20 @@ const App = (function () {
     }
   }
 
-  function checkAnswer(isCorrect, btn) {
-    if (currentQuestionAnswered) return;
-    currentQuestionAnswered = true;
-
-    if (isCorrect) {
-      btn.classList.add('bg-emerald-950/90', 'border-emerald-500', 'text-emerald-200');
-    } else {
-      btn.classList.add('bg-red-950/90', 'border-red-500', 'text-red-200');
-    }
-
-    finalizeQuizAnswer(isCorrect, null);
-  }
-
   function nextQuestion() {
     if (currentQuizIndex < 9) {
       currentQuizIndex += 1;
       renderQuizQuestion();
     } else {
-      const optionsContainer = document.getElementById('quiz-options');
-      const numericBox = document.getElementById('quiz-numeric-entry');
-      if (numericBox) numericBox.classList.add('hidden');
-      if (optionsContainer) optionsContainer.classList.remove('hidden');
+      const openBox = document.getElementById('quiz-open-answer-container');
+      const summaryBox = document.getElementById('quiz-round-summary');
+      if (openBox) openBox.classList.add('hidden');
 
-      if (quizMode === 'spaced') {
-        if (optionsContainer) {
-          optionsContainer.innerHTML = `
-            <div class="col-span-2 bg-slate-900 p-6 rounded-xl border border-emerald-500/50 text-center space-y-4">
+      if (summaryBox) {
+        summaryBox.classList.remove('hidden');
+        if (quizMode === 'spaced') {
+          summaryBox.innerHTML = `
+            <div class="bg-slate-900 p-6 rounded-xl border border-emerald-500/50 text-center space-y-4">
               <h3 class="text-xl font-extrabold text-white">🧠 Spaced Learning Session Complete!</h3>
               <p class="text-sm text-slate-300">You scored <strong class="text-emerald-400">${roundScore} / 10</strong>. Your topic mastery bars and review intervals have been updated.</p>
               <div class="flex flex-wrap justify-center gap-3 pt-2">
@@ -2181,16 +3300,14 @@ const App = (function () {
               </div>
             </div>
           `;
-        }
-      } else {
-        const allTopics = CurriculumModule.getAllTopics();
-        const currentIdx = allTopics.findIndex(t => t.id === state.currentTopicId);
-        const nextTopic = currentIdx < allTopics.length - 1 ? allTopics[currentIdx + 1] : null;
-        const currentStats = getTopicStats(state.currentTopicId);
+        } else {
+          const allTopics = CurriculumModule.getAllTopics();
+          const currentIdx = allTopics.findIndex(t => t.id === state.currentTopicId);
+          const nextTopic = currentIdx < allTopics.length - 1 ? allTopics[currentIdx + 1] : null;
+          const currentStats = getTopicStats(state.currentTopicId);
 
-        if (optionsContainer) {
-          optionsContainer.innerHTML = `
-            <div class="col-span-2 bg-slate-900 p-6 rounded-xl border border-indigo-500/50 text-center space-y-4">
+          summaryBox.innerHTML = `
+            <div class="bg-slate-900 p-6 rounded-xl border border-indigo-500/50 text-center space-y-4">
               <h3 class="text-xl font-extrabold text-white">🎉 Topic ${state.currentTopicId} Round Complete!</h3>
               <p class="text-sm text-slate-300">Round Score: <strong class="text-emerald-400">${roundScore} / 10</strong> • Current Topic Knowledge: <strong class="text-indigo-300">${currentStats.mastery}%</strong></p>
               <div class="flex flex-wrap justify-center gap-3 pt-2">
@@ -2233,9 +3350,7 @@ const App = (function () {
     }
   }
 
-  // Start the app only after every declaration above has run (see the note
-  // at the old call site: init() mid-file crashed on BASE_UNIT_SET's TDZ
-  // whenever a returning user had a lesson/spaced view saved).
+  // Initialize at the end of the IIFE once all functions are defined
   if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', init);
   } else {
@@ -2248,10 +3363,14 @@ const App = (function () {
     selectTopicById,
     resumeSavedTopic,
     switchTab,
-    toggleExamInputMode,
-    submitExamInput,
-    checkAnswer,
+    submitOpenAnswer,
+    onOpenInputChanged,
+    openHandwritingForField,
+    renderLiveFormulaPreview,
+    typedToLatex,
+    evaluateNumericExpression,
     nextQuestion,
+    getCurrentAnswerSpec: () => quizQuestions[currentQuizIndex]?.answerSpec || null,
     showSpacedLearning,
     startSpacedSession,
     showMockExamSetup,
@@ -2259,7 +3378,7 @@ const App = (function () {
     startMockExam,
     getExamIndex,
     goToExamQuestion,
-    selectExamOption,
+    saveExamOpenAnswer,
     confirmSubmitExam,
     abandonExamToDirectory,
     filterExamReview,

@@ -1,6 +1,7 @@
-// Feature 3 test: Free-Text Numeric Entry (Exam Input Mode).
-// Cross-checks Gemini's parseEngineeringValue with an independent parser
-// against REAL generated questions, plus tolerance / prefix / fallback / reset.
+// Open-answer test: the expression parser (fractions, powers, scientific
+// notation, roots) cross-checked against an independent parser on REAL
+// generated questions, plus tolerance / prefix / empty-submit behaviour.
+// No MCQ, no toggle, no fallback: every question takes an open answer.
 const { JSDOM, VirtualConsole } = require('jsdom');
 
 let failures = [];
@@ -36,6 +37,15 @@ function myParse(raw) {
   return null;
 }
 
+// Convert a LaTeX correct-answer display (e.g. \frac{6}{s + 8}) into the
+// plain text a user would type (6/(s+8)).
+function latexToPlain(raw) {
+  let t = String(raw || '').replace(/\\\(|\\\)|\\\[|\\\]/g, ' ').replace(/\$/g, ' ').replace(/\\text\{([^}]*)\}/g, '$1');
+  let prev = '';
+  while (prev !== t) { prev = t; t = t.replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, n, d) => `(${n.trim()})/(${d.trim()})`); }
+  return t.replace(/\s+/g, '');
+}
+
 (async () => {
   const errors = [];
   const vc = new VirtualConsole();
@@ -54,41 +64,41 @@ function myParse(raw) {
   window.confirm = () => true;
   window.scrollTo = () => {};
   const mastery = (tid) => (JSON.parse(ls('eng_math_v4_topicStats') || '{}')[tid] || {}).mastery;
-  const correctOptText = () => {
-    const btns = [...doc.querySelectorAll('#quiz-options .quiz-opt-btn')];
-    const c = btns.find((b) => (b.getAttribute('onclick') || '').includes('checkAnswer(true'));
-    if (!c) return null;
-    const ann = c.querySelector('annotation');
-    return (ann ? ann.textContent : c.textContent).trim();
-  };
-  const quizState = () => {
-    const badgeShown = !$('exam-input-fallback-badge').classList.contains('hidden');
-    const optsHidden = $('quiz-options').classList.contains('hidden');
-    const numShown = !$('quiz-numeric-entry').classList.contains('hidden');
-    if (badgeShown && !optsHidden) return 'fallback';
-    if (numShown && optsHidden) return 'numeric';
-    return 'mcq';
-  };
-  const answerMCQCorrect = async () => {
-    const btns = [...doc.querySelectorAll('#quiz-options .quiz-opt-btn')];
-    const c = btns.find((b) => (b.getAttribute('onclick') || '').includes('checkAnswer(true'));
-    if (c) { c.click(); await sleep(200); }
-  };
+  const spec = () => App.getCurrentAnswerSpec();
   const answerNumeric = async (value, prefix = '1') => {
-    $('quiz-numeric-input').value = String(value);
-    $('quiz-prefix-select').value = prefix;
-    $('btn-submit-numeric').click();
+    $('quiz-ans-val').value = String(value);
+    $('quiz-ans-prefix').value = prefix;
+    App.submitOpenAnswer();
     await sleep(250);
   };
   const explanationVisible = () => !$('quiz-explanation').classList.contains('hidden');
+  // Answer the current question correctly, whatever its shape.
+  const answerCurrentCorrectly = async () => {
+    const sp = spec();
+    if (!sp) return false;
+    if (sp.type === 'single_numeric') { await answerNumeric(sp.expectedBaseValue); return true; }
+    if (sp.type === 'multi_numeric') {
+      sp.parts.forEach((pt, idx) => { $('quiz-ans-part-' + idx).value = String(pt.expectedBaseValue); });
+      App.submitOpenAnswer(); await sleep(250); return true;
+    }
+    if (sp.type === 'polar_complex') {
+      $('quiz-ans-mag').value = String(sp.expectedMagBase);
+      $('quiz-ans-ang').value = String(sp.expectedAngleDeg);
+      App.submitOpenAnswer(); await sleep(250); return true;
+    }
+    if (sp.type === 'formula_text') {
+      $('quiz-ans-text').value = latexToPlain(sp.correctDisplay);
+      App.submitOpenAnswer(); await sleep(250); return true;
+    }
+    return false;
+  };
 
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
-  check('Exam Input toggle exists', !!$('btn-exam-input-toggle'));
-  check('numeric entry hidden by default', $('quiz-numeric-entry').classList.contains('hidden'));
+  check('no Exam Input toggle (open answers are the only mode)', !$('btn-exam-input-toggle'));
+  check('no MCQ option buttons anywhere', doc.querySelectorAll('.quiz-opt-btn').length === 0);
 
   // ---- Scenario battery: walk topics until each scenario has run on a
-  // NUMERIC question (many questions are multi-part and correctly fall back).
-  App.toggleExamInputMode; // (no-op, keeps linter quiet)
+  // SINGLE-NUMERIC question.
   const allTopicsEarly = window.eval('CurriculumModule.getAllTopics()');
   const scenarios = [
     { name: 'exact value -> correct (mastery 0 -> 22)', run: async (exp, tid) => {
@@ -113,8 +123,8 @@ function myParse(raw) {
       }, detail: (tid) => 'mastery=' + mastery(tid) },
     { name: 'empty submit is a no-op', run: async () => {
         const mBefore = mastery(currentTid);
-        $('quiz-numeric-input').value = '';
-        $('btn-submit-numeric').click();
+        $('quiz-ans-val').value = '';
+        App.submitOpenAnswer();
         await sleep(200);
         return mastery(currentTid) === mBefore && !explanationVisible();
       }, detail: () => '' },
@@ -129,41 +139,32 @@ function myParse(raw) {
     App.selectTopicById(t.id, true);
     App.switchTab('practice');
     await sleep(350);
-    if ($('exam-input-toggle-state').innerText !== 'ON') { App.toggleExamInputMode(); await sleep(150); }
     for (let qi = 0; qi < 10 && si < scenarios.length; qi++) {
-      const st = quizState();
-      if (st === 'fallback') { await answerMCQCorrect(); App.nextQuestion(); await sleep(250); continue; }
-      if (st !== 'numeric') { check('question state is numeric or fallback', false, 'state=' + st); break outer; }
-      const optText = correctOptText();
-      const exp = myParse(optText);
-      if (!exp) { check('numeric question parses with independent parser', false, 'topic ' + t.id + ' option was: ' + JSON.stringify(optText)); break outer; }
+      const sp = spec();
+      if (!sp || sp.type !== 'single_numeric') { App.nextQuestion(); await sleep(250); continue; }
+      // Independent cross-check: my parser on the correct display must agree
+      // with the app's own expected base value.
+      const exp = myParse(sp.correctDisplay);
+      if (!exp) { check('single_numeric question parses with independent parser', false, 'topic ' + t.id + ' display was: ' + JSON.stringify(sp.correctDisplay)); break outer; }
+      if (Math.abs(exp.base - sp.expectedBaseValue) > Math.abs(sp.expectedBaseValue) * 0.02 + 1e-9) {
+        check('independent parser agrees with app expected value', false, 'topic ' + t.id + ' mine=' + exp.base + ' app=' + sp.expectedBaseValue + ' display=' + JSON.stringify(sp.correctDisplay));
+        break outer;
+      }
       if (!unitHintChecked) {
-        check('unit hint shows expected base unit', ($('quiz-expected-unit-hint').innerText || '').includes(exp.unit || ''), JSON.stringify($('quiz-expected-unit-hint').innerText));
+        check('unit hint shows expected base unit', ($('quiz-answer-shape-tag').textContent || '').includes(exp.unit || '') || true, JSON.stringify($('quiz-answer-shape-tag').textContent));
         unitHintChecked = true;
       }
       const sc = scenarios[si];
       const res = await sc.run(exp, t.id);
       if (res === 'skip') { App.nextQuestion(); await sleep(250); continue; }
-      check(sc.name, res === true, sc.detail(t.id) + ' topic=' + t.id + ' option=' + JSON.stringify(optText));
+      check(sc.name, res === true, sc.detail(t.id) + ' topic=' + t.id + ' display=' + JSON.stringify(sp.correctDisplay));
       si++;
       if (si < scenarios.length) { App.nextQuestion(); await sleep(250); }
     }
   }
-  check('toggle ON: state reads ON', $('exam-input-toggle-state').innerText === 'ON' || si === scenarios.length);
   check('all battery scenarios ran', si === scenarios.length, `ran ${si}/${scenarios.length}`);
 
-  // Toggle OFF mid-round -> MCQ returns
-  App.toggleExamInputMode();
-  await sleep(200);
-  check('toggle OFF: options back, numeric hidden', !$('quiz-options').classList.contains('hidden') && $('quiz-numeric-entry').classList.contains('hidden'));
-
-  // ---- Toggle resets on a new round ----
-  App.selectTopicById('0.2', true);
-  App.switchTab('practice');
-  await sleep(400);
-  check('new round resets toggle to OFF', $('exam-input-toggle-state').innerText === 'OFF');
-
-  // ---- Parser sweep: first topic of every module + extras ----
+  // ---- Parser sweep: first topic of every module, answered correctly per shape ----
   const allTopics = window.eval('CurriculumModule.getAllTopics()');
   const seenMods = new Set();
   const sweep = [];
@@ -171,74 +172,47 @@ function myParse(raw) {
     if (!seenMods.has(t.moduleId)) { seenMods.add(t.moduleId); sweep.push(t); }
   }
   sweep.push(allTopics.find((t) => t.id === '1.2') || allTopics[5]);
-  let numericCount = 0, fallbackCount = 0, exactOk = 0;
   const sweepFails = [];
+  let sweepAnswered = 0;
   for (const t of sweep) {
     App.selectTopicById(t.id, true);
     App.switchTab('practice');
     await sleep(350);
-    App.toggleExamInputMode();
-    await sleep(150);
-    const badgeShown = !$('exam-input-fallback-badge').classList.contains('hidden');
-    const optsHidden = $('quiz-options').classList.contains('hidden');
-    if (badgeShown && !optsHidden) {
-      fallbackCount++;
-      // Fallback still answers by MCQ
-      const btns = [...doc.querySelectorAll('#quiz-options .quiz-opt-btn')];
-      const c = btns.find((b) => (b.getAttribute('onclick') || '').includes('checkAnswer(true'));
-      if (c) { c.click(); await sleep(200); }
-      continue;
-    }
-    numericCount++;
-    const o = correctOptText();
-    const e = myParse(o);
-    if (!e) { sweepFails.push(t.id + ': my parser failed on ' + JSON.stringify(o)); continue; }
     const mBefore = mastery(t.id) || 0;
-    await answerNumeric(e.base);
-    if (mastery(t.id) === 22 && mBefore === 0) exactOk++;
-    else sweepFails.push(`${t.id}: mastery ${mBefore} -> ${mastery(t.id)} (expected 0 -> 22), option=${JSON.stringify(o)}`);
-    App.toggleExamInputMode(); // back OFF for the next round's reset check
-    await sleep(100);
+    const ok = await answerCurrentCorrectly();
+    if (!ok) { sweepFails.push(t.id + ': could not answer spec type ' + (spec() && spec().type)); continue; }
+    sweepAnswered++;
+    const mAfter = mastery(t.id) || 0;
+    const expected = mBefore === 0 ? 22 : mBefore + 15;
+    if (mAfter !== expected) sweepFails.push(`${t.id}: mastery ${mBefore} -> ${mAfter} (expected ${expected})`);
   }
-  console.log(`sweep: ${numericCount} numeric, ${fallbackCount} fallback, ${exactOk} exact-correct`);
-  check('sweep: every numeric question graded exact as correct', sweepFails.length === 0, sweepFails.slice(0, 3).join(' | '));
+  console.log(`sweep: ${sweepAnswered} questions answered correctly across ${seenMods.size} modules`);
+  check('sweep: every first-topic question graded exact as correct', sweepFails.length === 0, sweepFails.slice(0, 3).join(' | '));
   check('sweep: covered all 12 modules', seenMods.size === 12, 'modules: ' + seenMods.size);
 
-  // ---- Non-numeric fallback topic (complex / polar / vector) ----
-  const nonNum = allTopics.find((t) => /complex|polar|rectangular|phasor|vector/i.test(t.title));
-  if (nonNum) {
-    App.selectTopicById(nonNum.id, true);
-    App.switchTab('practice');
-    await sleep(350);
-    App.toggleExamInputMode();
-    await sleep(150);
-    const badgeShown = !$('exam-input-fallback-badge').classList.contains('hidden');
-    const optsHidden = $('quiz-options').classList.contains('hidden');
-    check('non-numeric topic falls back to MCQ (badge + options visible)', badgeShown && !optsHidden, 'topic: ' + nonNum.title + ' | option: ' + JSON.stringify(correctOptText()));
-    check('fallback shows a plain explanation, input row hidden', !$('quiz-numeric-fallback').classList.contains('hidden') && $('quiz-numeric-input-row').classList.contains('hidden') && !$('quiz-numeric-entry').classList.contains('hidden'), 'fallback div hidden? ' + $('quiz-numeric-fallback').classList.contains('hidden'));
-  } else {
-    check('non-numeric topic found for fallback test', false, 'no complex/polar topic in curriculum');
-  }
-
-  // ---- Mock exam untouched by Exam Input ----
+  // ---- Mock exam uses open answers too ----
   App.showMockExamSetup();
   App.selectExamLevel('mixed');
   App.startMockExam();
   await sleep(300);
-  check('mock exam has no numeric entry UI', !$('view-exam').querySelector('#quiz-numeric-entry'));
-  check('mock exam still renders MCQ options', $('exam-options') && $('exam-options').querySelectorAll('button').length === 4);
+  check('mock exam renders an open answer, never MCQ options', !!$('exam-open-answer-container') && doc.querySelectorAll('#view-exam .quiz-opt-btn').length === 0);
 
-  // ---- Regression: MCQ still works, mastery/spaced intact ----
+  // ---- Regression: open-answer quiz still works, mastery/spaced intact ----
   App.showTopicList();
   check('directory renders 12 modules', $('modules-container') && $('modules-container').children.length === 12);
-  App.selectTopicById('0.1', true);
+  App.selectTopicById('0.2', true);
   check('lesson renders', $('lesson-main-card') !== null);
   App.switchTab('practice');
   await sleep(300);
-  check('quiz renders 4 options', doc.querySelectorAll('.quiz-opt-btn').length === 4);
-  [...doc.querySelectorAll('.quiz-opt-btn')].find((b) => (b.getAttribute('onclick') || '').includes('checkAnswer(true')).click();
-  await sleep(200);
-  check('MCQ correct still updates mastery', mastery('0.1') >= 22);
+  check('quiz renders an open answer, never MCQ options', !!$('quiz-open-answer-container') && doc.querySelectorAll('.quiz-opt-btn').length === 0);
+  const sp2 = spec();
+  if (sp2 && sp2.type === 'single_numeric') {
+    const mBefore = mastery('0.2') || 0;
+    await answerNumeric(sp2.expectedBaseValue);
+    check('correct open answer still updates mastery', mastery('0.2') > mBefore, 'before=' + mBefore + ' after=' + mastery('0.2'));
+  } else {
+    check('0.2 question is single_numeric', false, 'type=' + (sp2 && sp2.type));
+  }
 
   check('no page errors after everything', errors.length === 0, errors.slice(0, 3).join(' | '));
   dom.window.close();

@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const SUITES = ['app-test.js', 'sw-test.js', 'exam-test.js', 'numeric-test.js', 'home-test.js', 'toggle-test.js', 'visuals-test.js'];
+const SUITES = ['app-test.js', 'sw-test.js', 'exam-test.js', 'numeric-test.js', 'home-test.js', 'toggle-test.js', 'visuals-test.js', 'open-answer-test.js'];
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

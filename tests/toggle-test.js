@@ -1,6 +1,7 @@
-// Exam Input toggle: numeric questions show the number box, multi-part
-// questions show a plain explanation instead of silently staying
-// multiple-choice (which looks like the toggle does nothing).
+// No-MCQ regression: the Exam Input toggle and the multiple-choice fallback
+// are gone. Every question in every mode renders an open-answer input and
+// never an option button. (This file used to test the toggle; it now guards
+// the mode that replaced it.)
 const { JSDOM, VirtualConsole } = require('jsdom');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE_URL = (process.env.TEST_BASE_URL || 'http://127.0.0.1:8765') + '/index.html';
@@ -27,42 +28,51 @@ function check(name, cond, extra = '') {
   const App = window.eval('App');
   const $ = (id) => doc.getElementById(id);
   const hidden = (id) => $(id).classList.contains('hidden');
+  const noOptions = () => doc.querySelectorAll('.quiz-opt-btn').length === 0;
 
   check('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+  check('no Exam Input toggle element', !$('btn-exam-input-toggle'));
+  check('no quiz-options element', !$('quiz-options'));
+  check('no fallback badge element', !$('exam-input-fallback-badge'));
 
-  // Topic 0.1: every question is multi-part, so the toggle must explain
-  // the fallback instead of leaving the options visible with no input.
+  // Topic 0.1: every question is multi-part, so each gets one field per part.
   App.selectTopicById('0.1', true);
   App.switchTab('practice');
   await sleep(400);
-  App.toggleExamInputMode();
-  await sleep(200);
-  check('0.1 toggle ON: state reads ON', $('exam-input-toggle-state').innerText === 'ON');
-  check('0.1 fallback: explanation shown, input row hidden', !hidden('quiz-numeric-fallback') && hidden('quiz-numeric-input-row'));
-  check('0.1 fallback: options stay visible', !hidden('quiz-options'));
-  check('0.1 fallback: message does not reveal the answer', !$('quiz-numeric-fallback').textContent.includes('220'));
-  let numeric01 = 0;
+  check('0.1: open-answer container shown', !$('quiz-open-answer-container').classList.contains('hidden'));
+  check('0.1: no MCQ options', noOptions());
+  let multi01 = 0;
   for (let qi = 0; qi < 10; qi++) {
-    if (!hidden('quiz-numeric-entry') && hidden('quiz-numeric-fallback')) numeric01++;
+    if ($('quiz-ans-part-0') && $('quiz-ans-part-1')) multi01++;
     App.nextQuestion();
     await sleep(150);
   }
-  check('0.1: 0/10 questions offer numeric entry', numeric01 === 0, 'got ' + numeric01);
+  check('0.1: 10/10 questions offer multi-part fields', multi01 === 10, 'got ' + multi01);
 
-  // Topic 0.2: every question is single-value, so the input must appear.
+  // Topic 0.2: every question is single-value, so the number box appears.
   App.selectTopicById('0.2', true);
   App.switchTab('practice');
   await sleep(400);
-  if ($('exam-input-toggle-state').innerText !== 'ON') { App.toggleExamInputMode(); await sleep(150); }
-  check('0.2 numeric: input row shown, message hidden', !hidden('quiz-numeric-input-row') && hidden('quiz-numeric-fallback'));
-  check('0.2 numeric: options hidden', hidden('quiz-options'));
+  check('0.2: single numeric input shown', !!$('quiz-ans-val'));
+  check('0.2: no MCQ options', noOptions());
   let numeric02 = 0;
   for (let qi = 0; qi < 10; qi++) {
-    if (!hidden('quiz-numeric-entry') && hidden('quiz-numeric-fallback')) numeric02++;
+    if ($('quiz-ans-val')) numeric02++;
     App.nextQuestion();
     await sleep(150);
   }
-  check('0.2: 10/10 questions offer numeric entry', numeric02 === 10, 'got ' + numeric02);
+  check('0.2: 10/10 questions offer the numeric input', numeric02 === 10, 'got ' + numeric02);
+
+  // Spaced Learning and the mock exam: open answers only, too.
+  App.showSpacedLearning();
+  App.startSpacedSession();
+  await sleep(400);
+  check('spaced session: no MCQ options', noOptions());
+  App.showMockExamSetup();
+  App.selectExamLevel('mixed');
+  App.startMockExam();
+  await sleep(400);
+  check('mock exam: open-answer container shown, no MCQ options', !!$('exam-open-answer-container') && noOptions());
 
   check('no page errors after everything', errors.length === 0, errors.slice(0, 2).join(' | '));
   dom.window.close();

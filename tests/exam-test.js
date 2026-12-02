@@ -1,4 +1,6 @@
 // Feature 2 test: Timed Mock Exam + Scratchpad PNG export, plus regression.
+// Open-answer mode: the exam renders one open-answer input per question
+// (never MCQ options); answers are saved with App.saveExamOpenAnswer().
 const { JSDOM, VirtualConsole } = require('jsdom');
 
 let failures = [];
@@ -28,6 +30,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   window.scrollTo = () => {};
   const ls = (k) => window.localStorage.getItem(k);
 
+  // Fill whatever open-answer input the current exam question renders, then save.
+  const fillExamAnswer = () => {
+    const val = $('exam-ans-val');
+    if (val) { val.value = '1'; return; }
+    const parts = [...doc.querySelectorAll('input[id^="exam-ans-part-"]')];
+    if (parts.length) { parts.forEach((p) => { p.value = '1'; }); return; }
+    const mag = $('exam-ans-mag');
+    if (mag) { mag.value = '1'; $('exam-ans-ang').value = '0'; return; }
+    const txt = $('exam-ans-text');
+    if (txt) { txt.value = 'lagging'; }
+  };
+  const answerExamQuestion = async () => { fillExamAnswer(); App.saveExamOpenAnswer(); await sleep(150); };
+
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   check('Mock Exam header button exists', !!$('btn-mock-exam'));
 
@@ -35,20 +50,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   App.showMockExamSetup();
   check('setup view visible', !$('view-exam').classList.contains('hidden'));
   check('setup has 3 level buttons', !!$('exam-opt-L3') && !!$('exam-opt-L4') && !!$('exam-opt-mixed'));
-  check('setup mentions 20 questions / 60 minutes', $('view-exam').textContent.includes('20 Questions') && $('view-exam').textContent.includes('60 Minutes'));
+  check('setup mentions 20 questions / 60 minutes', $('view-exam').textContent.includes('20 Open-Answer Questions') && $('view-exam').textContent.includes('60 Minutes'));
 
   // ---- Start exam (Mixed) ----
   App.selectExamLevel('mixed');
   App.startMockExam();
   check('timer starts at 60:00', $('exam-timer-display') && $('exam-timer-display').innerText.trim() === '60:00');
-  check('first question renders with 4 options', $('exam-question') && $('exam-question').textContent.trim().length > 10 && $('exam-options').querySelectorAll('button').length === 4);
+  check('first question renders an open answer, never MCQ options', $('exam-question') && $('exam-question').textContent.trim().length > 10 && !!$('exam-open-answer-container') && doc.querySelectorAll('#view-exam .quiz-opt-btn').length === 0);
   check('nav grid has 20 items', $('exam-nav-grid').querySelectorAll('button').length === 20);
   check('answered count 0 / 20', $('exam-answered-count').innerText.includes('0 / 20'));
   const q1Text = $('exam-question').textContent;
 
   // ---- Answer Q1: no feedback during exam ----
-  $('exam-options').querySelectorAll('button')[0].click();
-  await sleep(200);
+  await answerExamQuestion();
   check('answered count 1 / 20', $('exam-answered-count').innerText.includes('1 / 20'));
   check('no correct/incorrect feedback during exam', !$('view-exam').textContent.includes('Correct!') && !$('view-exam').textContent.includes('Incorrect'));
 
@@ -74,13 +88,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('leaving allowed when confirmed (confirm=true)', $('view-exam').classList.contains('hidden'));
   check('directory visible after abandon', !$('directory-view') || !$('directory-view').classList.contains('hidden'));
 
-  // ---- Full exam: answer all 20 with option 0, then submit ----
+  // ---- Full exam: answer all 20 with a dummy open answer, then submit ----
   App.showMockExamSetup();
   App.selectExamLevel('mixed');
   App.startMockExam();
   for (let i = 0; i < 20; i++) {
-    $('exam-options').querySelectorAll('button')[0].click();
-    await sleep(60);
+    await answerExamQuestion();
     if (i < 19) { $('exam-next-btn').click(); await sleep(60); }
   }
   check('all 20 answered', $('exam-answered-count').innerText.includes('20 / 20'));
@@ -92,7 +105,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('score out of 20 shown', !!scoreMatch, $('view-exam').textContent.slice(0, 200));
   check('per-module breakdown present', $('view-exam').textContent.includes('Module') && $('view-exam').textContent.match(/\d+%/));
   check('weakest modules section present', $('view-exam').textContent.includes('Weakest') || $('view-exam').textContent.includes('Focus'));
-  const reviewItems = doc.querySelectorAll('[data-exam-review], .exam-review-item, #view-exam [class*="review"]');
   check('review lists all 20 questions', $('view-exam').innerHTML.includes('>Q1<') && $('view-exam').innerHTML.includes('>Q20<'));
   check('review shows correct answers + explanations', $('view-exam').textContent.includes('Correct answer') || $('view-exam').textContent.includes('Explanation'));
 
@@ -108,7 +120,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('lesson renders', $('lesson-main-card') !== null);
   App.switchTab('practice');
   await sleep(300);
-  check('quiz renders 4 options', doc.querySelectorAll('.quiz-opt-btn').length === 4);
+  check('quiz renders an open answer, never MCQ options', !!$('quiz-open-answer-container') && doc.querySelectorAll('.quiz-opt-btn').length === 0);
 
   // ---- Scratchpad PNG export (stub canvas + capture download) ----
   const fakeCtx = new Proxy({}, {

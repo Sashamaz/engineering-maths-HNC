@@ -1,4 +1,6 @@
 // Compact regression test: app still loads and works with the PWA index.html edits.
+// Open-answer mode: the quiz renders one open-answer input (never MCQ options)
+// and a correct typed answer updates mastery.
 const { JSDOM, VirtualConsole } = require('jsdom');
 
 let failures = [];
@@ -37,11 +39,16 @@ function check(name, cond, extra = '') {
   check('lesson renders', $('lesson-main-card') !== null);
   App.switchTab('practice');
   await new Promise((r) => setTimeout(r, 300));
-  check('quiz renders 4 options', doc.querySelectorAll('.quiz-opt-btn').length === 4);
-  [...doc.querySelectorAll('.quiz-opt-btn')].find((b) => (b.getAttribute('onclick') || '').includes('checkAnswer(true')).click();
-  await new Promise((r) => setTimeout(r, 200));
-  const stats = JSON.parse(ls('eng_math_v4_topicStats') || '{}')['0.1'];
-  check('correct -> mastery 22', stats && stats.mastery === 22, JSON.stringify(stats));
+  check('quiz renders an open answer, never MCQ options', !!$('quiz-open-answer-container') && doc.querySelectorAll('.quiz-opt-btn').length === 0);
+  const spec = App.getCurrentAnswerSpec();
+  check('0.1 question is multi-part', spec && spec.type === 'multi_numeric', spec ? spec.type : 'no spec');
+  if (spec && spec.type === 'multi_numeric') {
+    spec.parts.forEach((pt, idx) => { $('quiz-ans-part-' + idx).value = String(pt.expectedBaseValue); });
+    App.submitOpenAnswer();
+    await new Promise((r) => setTimeout(r, 200));
+    const stats = JSON.parse(ls('eng_math_v4_topicStats') || '{}')['0.1'];
+    check('correct -> mastery 22', stats && stats.mastery === 22, JSON.stringify(stats));
+  }
 
   App.showSpacedLearning();
   App.startSpacedSession();
