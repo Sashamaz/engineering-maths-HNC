@@ -25,6 +25,11 @@ async function loadWith(seed) {
   const { window } = dom;
   window.confirm = () => true;
   window.scrollTo = () => {};
+  // jsdom gap, not an app bug: MathLive reads document.fonts.ready while
+  // loading its fonts; jsdom has no FontFaceSet, so stub a minimal one.
+  if (!window.document.fonts) {
+    window.document.fonts = { ready: Promise.resolve(), status: 'loaded', add() {}, delete() {}, clear() {}, check: () => true, load: () => Promise.resolve([]), addEventListener() {}, removeEventListener() {} };
+  }
   return { window, errors, dom };
 }
 

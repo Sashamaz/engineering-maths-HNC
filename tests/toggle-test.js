@@ -31,6 +31,11 @@ function check(name, cond, extra = '') {
   window.confirm = () => true;
   window.scrollTo = () => {};
   window.ResizeObserver = class { constructor() {} observe() {} unobserve() {} disconnect() {} };
+  // jsdom gap, not an app bug: MathLive reads document.fonts.ready while
+  // loading its fonts; jsdom has no FontFaceSet, so stub a minimal one.
+  if (!window.document.fonts) {
+    window.document.fonts = { ready: Promise.resolve(), status: 'loaded', add() {}, delete() {}, clear() {}, check: () => true, load: () => Promise.resolve([]), addEventListener() {}, removeEventListener() {} };
+  }
   const App = window.eval('App');
   const $ = (id) => doc.getElementById(id);
   const hidden = (id) => $(id).classList.contains('hidden');

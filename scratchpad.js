@@ -1,7 +1,7 @@
 /**
  * scratchpad.js - True Infinite Viewport-Locked Canvas Scratchpad
  * Features:
- * - High-resolution PNG export composited onto solid #090d16 chalkboard background
+ * - High-resolution PNG export composited onto the theme background (dark chalkboard, or white in light theme)
  * - Edge-to-edge drawable surface in both normal and Full-Screen modes
  * - ResizeObserver auto-fitting (never gets stuck at a small internal box size)
  * - 2D Camera Zoom (50% to 300%) & Pan (infinite space in all directions)
@@ -19,6 +19,28 @@ const Scratchpad = (function () {
   let panMode = false;
   let tool = 'pen';
   let color = '#facc15';
+  // Theme-aware ink: the "white / black" pen is the primary ink — white on
+  // the dark theme, near-black on the light theme — so it stays visible in
+  // both. The coloured inks (amber, blue, green) read on both themes and
+  // are stored as-is. applyTheme() re-maps only the primary ink, so strokes
+  // drawn with it follow the theme while coloured strokes are untouched.
+  const PRIMARY_INK_DARK = '#ffffff';
+  const PRIMARY_INK_LIGHT = '#0f172a';
+  function isLightTheme() {
+    return document.documentElement && document.documentElement.dataset.theme === 'light';
+  }
+  function primaryInk() {
+    return isLightTheme() ? PRIMARY_INK_LIGHT : PRIMARY_INK_DARK;
+  }
+  function applyTheme() {
+    const target = primaryInk();
+    const other = target === PRIMARY_INK_DARK ? PRIMARY_INK_LIGHT : PRIMARY_INK_DARK;
+    if (color === other) color = target;
+    for (let i = 0; i < strokes.length; i++) {
+      if (strokes[i] && strokes[i].color === other) strokes[i].color = target;
+    }
+    renderAll();
+  }
   let isFullScreen = false;
   let isQuestionVisible = true;
   let normalHeight = 360;
@@ -59,7 +81,7 @@ const Scratchpad = (function () {
         margin: 0 !important;
         display: flex !important;
         flex-direction: column !important;
-        background-color: #020617 !important;
+        background-color: var(--scratch-bg, #020617) !important;
         padding: 10px 12px !important;
         box-sizing: border-box !important;
         transition: none !important;
@@ -414,13 +436,13 @@ const Scratchpad = (function () {
       drawSingleStroke(inkCtx, strokes[i], 1.0);
     }
 
-    // 2. Composite onto solid dark chalkboard background (#090d16)
+    // 2. Composite onto the theme background (dark chalkboard, or white in light theme)
     const outCanvas = document.createElement('canvas');
     outCanvas.width = inkLayer.width;
     outCanvas.height = inkLayer.height;
     const outCtx = outCanvas.getContext('2d');
 
-    outCtx.fillStyle = '#090d16';
+    outCtx.fillStyle = isLightTheme() ? '#ffffff' : '#090d16';
     outCtx.fillRect(0, 0, outCanvas.width, outCanvas.height);
     outCtx.drawImage(inkLayer, 0, 0);
 
@@ -432,7 +454,7 @@ const Scratchpad = (function () {
     outCtx.save();
     outCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     outCtx.font = '600 11px system-ui, -apple-system, sans-serif';
-    outCtx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+    outCtx.fillStyle = isLightTheme() ? 'rgba(100, 116, 139, 0.7)' : 'rgba(148, 163, 184, 0.55)';
     outCtx.textAlign = 'right';
     outCtx.fillText(`${topicStamp} • ${dateStamp}`, exportW - 14, exportH - 12);
     outCtx.restore();
@@ -656,7 +678,7 @@ const Scratchpad = (function () {
 
   function setTool(newTool, newColor) {
     tool = newTool;
-    if (newColor) color = newColor;
+    if (newColor) color = newColor === PRIMARY_INK_DARK ? primaryInk() : newColor;
     if (panMode) {
       panMode = false;
       updatePanButtonUI();
@@ -802,6 +824,7 @@ const Scratchpad = (function () {
 
   return {
     init,
+    applyTheme,
     setTool,
     extendHeight,
     clear,

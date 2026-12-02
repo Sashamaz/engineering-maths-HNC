@@ -22,7 +22,7 @@ const StorageModule = (function () {
     currentTopicId: '0.1',
     currentTab: 'lesson',
     currentFilter: 'all',
-    theme: 'module', // 'classic' | 'module'
+    theme: 'light', // 'classic' | 'light'
     totalCorrect: 0,
     totalAttempted: 0,
     completedTopics: {},
@@ -88,7 +88,7 @@ const StorageModule = (function () {
       localStorage.setItem(PREFIX + 'topicId', state.currentTopicId);
       localStorage.setItem(PREFIX + 'tab', state.currentTab);
       localStorage.setItem(PREFIX + 'filter', state.currentFilter);
-      localStorage.setItem(PREFIX + 'theme', state.theme || 'module');
+      localStorage.setItem(PREFIX + 'theme', state.theme || 'light');
       localStorage.setItem(PREFIX + 'correct', state.totalCorrect);
       localStorage.setItem(PREFIX + 'attempted', state.totalAttempted);
       localStorage.setItem(PREFIX + 'completed', JSON.stringify(state.completedTopics || {}));
@@ -170,7 +170,7 @@ const StorageModule = (function () {
               currentTopicId: remoteData.currentTopicId || localData.currentTopicId,
               currentTab: remoteData.currentTab || localData.currentTab,
               currentFilter: remoteData.currentFilter || localData.currentFilter,
-              theme: remoteData.theme || localData.theme || 'module',
+              theme: remoteData.theme || localData.theme || 'light',
               totalCorrect: Math.max(remoteData.totalCorrect || 0, localData.totalCorrect || 0),
               totalAttempted: Math.max(remoteData.totalAttempted || 0, localData.totalAttempted || 0),
               completedTopics: mergedCompleted,

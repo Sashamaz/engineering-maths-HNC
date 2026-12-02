@@ -37,6 +37,11 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
   window.confirm = () => true;
   window.scrollTo = () => {};
   window.ResizeObserver = class { constructor() {} observe() {} unobserve() {} disconnect() {} };
+  // jsdom gap, not an app bug: MathLive reads document.fonts.ready while
+  // loading its fonts; jsdom has no FontFaceSet, so stub a minimal one.
+  if (!window.document.fonts) {
+    window.document.fonts = { ready: Promise.resolve(), status: 'loaded', add() {}, delete() {}, clear() {}, check: () => true, load: () => Promise.resolve([]), addEventListener() {}, removeEventListener() {} };
+  }
   // Works for a <math-field> and for the plain text fallback input alike.
   const setAnswer = (id, value) => {
     const el = $(id);
@@ -54,7 +59,13 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
   check('apple-touch-icon points at Lighting_Low', doc.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href') === './Lighting_Low.png');
   check('SW registration script present', [...doc.querySelectorAll('script')].some((s) => s.textContent.includes('serviceWorker.register')));
   check('Last Worked On badge present', $('modules-container').innerHTML.includes('Last Worked On'));
-  check('default theme module', ls('eng_math_v4_theme') === 'module');
+  check('default theme is light', ls('eng_math_v4_theme') === 'light');
+  check('light theme is active on first load', doc.documentElement.dataset.theme === 'light');
+  check('theme toggle button shows Light', $('btn-theme-toggle') && $('btn-theme-toggle').textContent.includes('Light'));
+  App.toggleTheme();
+  check('toggle switches to classic dark', doc.documentElement.dataset.theme === 'classic' && ls('eng_math_v4_theme') === 'classic');
+  App.toggleTheme();
+  check('toggle switches back to light', doc.documentElement.dataset.theme === 'light' && ls('eng_math_v4_theme') === 'light');
 
   App.selectTopicById('0.1', true);
   check('lesson renders', $('lesson-main-card') !== null);

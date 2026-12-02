@@ -1,15 +1,34 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" id="meta-theme-color" content="#f1f5f9">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Eng Maths">
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./Lighting_Low.png">
   <title>Engineering Maths Masterclass | L3 Bridging & L4 HNC</title>
+
+  <!-- Instant Theme Bootstrap (Prevents dark flash & migrates legacy 'module' theme to 'light') -->
+  <script>
+    (function () {
+      try {
+        var key = 'eng_math_v4_theme';
+        var saved = localStorage.getItem(key);
+        if (!saved || saved === 'module') {
+          saved = 'light';
+          localStorage.setItem(key, 'light');
+        }
+        document.documentElement.dataset.theme = saved === 'classic' ? 'classic' : 'light';
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', saved === 'classic' ? '#0f172a' : '#f1f5f9');
+      } catch (e) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
   
   <!-- Prebuilt Tailwind CSS -->
   <link rel="stylesheet" href="./tailwind.css">
@@ -28,7 +47,64 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js" defer></script>
   
   <style>
-    :root {
+    /* =====================================================================
+       THEME VARIABLES: LIGHT (DEFAULT) & CLASSIC DARK
+       ===================================================================== */
+    :root,
+    html[data-theme="light"] {
+      --app-bg: #f1f5f9;
+      --app-text: #0f172a;
+      --header-bg: rgba(255, 255, 255, 0.96);
+      --header-border: #e2e8f0;
+      --surface-card: #ffffff;
+      --surface-sub: #f8fafc;
+      --surface-input: #ffffff;
+      --border-main: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text-strong: #0f172a;
+      --text-body: #1e293b;
+      --text-muted: #475569;
+
+      /* MathLive Virtual Keyboard — Light Theme */
+      --keyboard-background: #f1f5f9;
+      --keyboard-border: #cbd5e1;
+      --keycap-background: #ffffff;
+      --keycap-background-hover: #e2e8f0;
+      --keycap-background-active: #4f46e5;
+      --keycap-border: #cbd5e1;
+      --keycap-color: #0f172a;
+      --keycap-secondary-color: #475569;
+      --keycap-shift-background: #e0e7ff;
+      --keycap-shift-color: #3730a3;
+      --keyboard-toolbar-background: #e2e8f0;
+      --keyboard-toolbar-text: #334155;
+      --keyboard-toolbar-text-active: #4f46e5;
+
+      /* Scratchpad & visualiser diagrams — native theme colours (no filters) */
+      --scratch-bg: #ffffff;
+      --vis-bg: #ffffff;
+      --vis-panel: #f1f5f9;
+      --vis-panel2: #e2e8f0;
+      --vis-muted: #64748b;
+      --vis-line: #475569;
+      --vis-text: #0f172a;
+    }
+
+    html[data-theme="classic"] {
+      --app-bg: #0f172a;
+      --app-text: #f8fafc;
+      --header-bg: #0f172a;
+      --header-border: #1e293b;
+      --surface-card: #1b2637;
+      --surface-sub: #0f172a;
+      --surface-input: #020617;
+      --border-main: #334155;
+      --border-soft: #1e293b;
+      --text-strong: #ffffff;
+      --text-body: #e2e8f0;
+      --text-muted: #94a3b8;
+
+      /* MathLive Virtual Keyboard — Classic Dark Theme */
       --keyboard-background: #0f172a;
       --keyboard-border: #334155;
       --keycap-background: #1e293b;
@@ -42,26 +118,51 @@
       --keyboard-toolbar-background: #090d16;
       --keyboard-toolbar-text: #cbd5e1;
       --keyboard-toolbar-text-active: #facc15;
+
+      /* Scratchpad & visualiser diagrams — native theme colours (no filters) */
+      --scratch-bg: #020617;
+      --vis-bg: #090d16;
+      --vis-panel: #0f172a;
+      --vis-panel2: #1e293b;
+      --vis-muted: #94a3b8;
+      --vis-line: #cbd5e1;
+      --vis-text: #f8fafc;
     }
+
     body {
-      background-color: #0f172a;
-      color: #f8fafc;
+      background-color: var(--app-bg);
+      color: var(--app-text);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
+
     .chalkboard {
       background-color: #090d16;
       border: 2px solid #334155;
       box-shadow: inset 0 2px 6px 0 rgba(0, 0, 0, 0.7);
     }
+
+    html[data-theme="light"] .chalkboard {
+      background-color: #fffbeb;
+      border: 2px solid #fcd34d;
+      box-shadow: inset 0 1px 3px 0 rgba(180, 83, 9, 0.08);
+      color: #0f172a;
+    }
+
     canvas {
       touch-action: none;
     }
+
     .katex-display {
       overflow-x: auto;
       overflow-y: hidden;
       padding: 0.5rem 0;
       margin: 0.5rem 0 !important;
     }
+
+    /* =====================================================================
+       MATHLIVE EQUATION FIELD — THEME-AWARE
+       ===================================================================== */
     math-field.eng-mathfield {
       display: block;
       width: 100%;
@@ -69,72 +170,281 @@
       padding: 0.6rem 0.9rem;
       font-size: 1.15rem;
       line-height: 1.5;
+      border-radius: 0.75rem;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+      --primary-color: #4f46e5;
+    }
+
+    html[data-theme="light"] math-field.eng-mathfield {
+      color: #0f172a;
+      background-color: #ffffff;
+      border: 1px solid #cbd5e1;
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+      --caret-color: #4f46e5;
+      --selection-background-color: rgba(79, 70, 229, 0.22);
+      --selection-color: #0f172a;
+      --contains-highlight-background-color: rgba(79, 70, 229, 0.1);
+      --placeholder-color: #94a3b8;
+      --smart-fence-color: #64748b;
+    }
+
+    html[data-theme="classic"] math-field.eng-mathfield {
       color: #f8fafc;
       background-color: #020617;
       border: 1px solid #334155;
-      border-radius: 0.75rem;
       box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
       --caret-color: #facc15;
       --selection-background-color: rgba(99, 102, 241, 0.35);
       --selection-color: #ffffff;
       --contains-highlight-background-color: rgba(99, 102, 241, 0.18);
       --placeholder-color: #64748b;
       --smart-fence-color: #94a3b8;
-      --primary-color: #6366f1;
     }
+
     math-field.eng-mathfield:focus-within {
       outline: none;
-      border-color: #6366f1;
-      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.3);
+      border-color: #4f46e5;
+      box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.28);
     }
+
     math-field.eng-mathfield.is-disabled,
     math-field.eng-mathfield[read-only] {
       opacity: 0.65;
       pointer-events: none;
+    }
+
+    /* =====================================================================
+       LIGHT THEME: SCRATCHPAD, VISUALISERS, MODALS & TOASTS
+       Ensures external modules (scratchpad.js, visuals.js, formula.js,
+       units.js, handwriting.js) follow the active Light Theme automatically.
+       ===================================================================== */
+    html[data-theme="light"] #scratchpad-box {
+      background-color: #f8fafc !important;
+      border-color: #cbd5e1 !important;
+    }
+    html[data-theme="light"] #scratchpad-box > div:first-child span {
+      color: #1e293b !important;
+    }
+    html[data-theme="light"] #scratchpad-box button.bg-slate-800 {
+      background-color: #ffffff !important;
+      color: #1e293b !important;
+      border-color: #cbd5e1 !important;
+    }
+    html[data-theme="light"] #scratchpad-box button.bg-slate-800:hover {
+      background-color: #f1f5f9 !important;
+    }
+    html[data-theme="light"] #scratchpad-box #btn-fullscreen {
+      background-color: #eef2ff !important;
+      color: #4338ca !important;
+      border-color: #c7d2fe !important;
+    }
+    html[data-theme="light"] #scratchpad-box #btn-save-png {
+      background-color: #ecfdf5 !important;
+      color: #047857 !important;
+      border-color: #a7f3d0 !important;
+    }
+    html[data-theme="light"] #scratchpad-box button.text-red-300 {
+      background-color: #fef2f2 !important;
+      color: #b91c1c !important;
+      border-color: #fecaca !important;
+    }
+    html[data-theme="light"] #scratchpad-box button[onclick*="setTool('pen'"] {
+      box-shadow: 0 0 0 1px #94a3b8;
+    }
+    /* The white/black ink swatch needs a visible edge on a light background. */
+    html[data-theme="light"] #scratchpad-box button[onclick*="#ffffff"] {
+      box-shadow: 0 0 0 1px #94a3b8;
+    }
+    html[data-theme="light"] #scratchpad-scroll-wrapper {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+    }
+    html[data-theme="light"] .scratchpad-fullscreen {
+      background-color: #f1f5f9 !important;
+    }
+    html[data-theme="light"] #scratchpad-zoom-bar {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+    }
+    html[data-theme="light"] #scratchpad-zoom-bar button.bg-slate-800,
+    html[data-theme="light"] #scratchpad-zoom-bar button.bg-slate-900 {
+      background-color: #f8fafc !important;
+      color: #0f172a !important;
+      border-color: #cbd5e1 !important;
+    }
+    html[data-theme="light"] #scratchpad-zoom-bar #scratchpad-zoom-label {
+      color: #4338ca !important;
+    }
+    html[data-theme="light"] #scratchpad-fs-question {
+      background-color: rgba(255, 255, 255, 0.96) !important;
+      border-color: #c7d2fe !important;
+    }
+    html[data-theme="light"] #scratchpad-fs-q-indicator {
+      color: #4f46e5 !important;
+    }
+    html[data-theme="light"] #scratchpad-fs-q-topic {
+      color: #475569 !important;
+    }
+    html[data-theme="light"] #scratchpad-fs-q-body {
+      color: #0f172a !important;
+      border-color: #e2e8f0 !important;
+    }
+    html[data-theme="light"] #scratchpad-fs-question button {
+      background-color: #f1f5f9 !important;
+      color: #1e293b !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    /* Visualiser SVG Diagrams — High-Contrast Light Mode Adaptation */
+    html[data-theme="light"] [id$="visualiser-slot"] > div {
+      background-color: #f8fafc !important;
+      border-color: #cbd5e1 !important;
+    }
+    html[data-theme="light"] [id$="visualiser-slot"] span.text-indigo-300 {
+      color: #4338ca !important;
+    }
+    html[data-theme="light"] [id$="visualiser-slot"] span.bg-slate-900 {
+      background-color: #ffffff !important;
+      color: #475569 !important;
+      border-color: #cbd5e1 !important;
+    }
+
+    /* Modals (Formula Sheet, Units Converter, Handwriting Modal) & Toasts in Light Theme */
+    html[data-theme="light"] #formulas-modal,
+    html[data-theme="light"] #unit-modal,
+    html[data-theme="light"] #handwriting-modal {
+      background-color: rgba(15, 23, 42, 0.45) !important;
+    }
+    html[data-theme="light"] #formulas-modal .bg-slate-900,
+    html[data-theme="light"] #unit-modal .bg-slate-900,
+    html[data-theme="light"] #handwriting-modal .bg-slate-900 {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    html[data-theme="light"] #formulas-modal .bg-slate-950,
+    html[data-theme="light"] #unit-modal .bg-slate-950,
+    html[data-theme="light"] #handwriting-modal .bg-slate-950,
+    html[data-theme="light"] #formulas-modal .bg-slate-800,
+    html[data-theme="light"] #unit-modal .bg-slate-800,
+    html[data-theme="light"] #handwriting-modal .bg-slate-800,
+    html[data-theme="light"] #formulas-modal .bg-slate-800\/80,
+    html[data-theme="light"] #unit-modal .bg-slate-800\/80,
+    html[data-theme="light"] #formulas-modal .bg-slate-900\/90,
+    html[data-theme="light"] #unit-modal .bg-slate-900\/90 {
+      background-color: #f8fafc !important;
+      border-color: #cbd5e1 !important;
+      color: #0f172a !important;
+    }
+    html[data-theme="light"] #formulas-modal .text-white,
+    html[data-theme="light"] #unit-modal .text-white,
+    html[data-theme="light"] #handwriting-modal .text-white,
+    html[data-theme="light"] #formulas-modal .text-slate-100,
+    html[data-theme="light"] #unit-modal .text-slate-100,
+    html[data-theme="light"] #handwriting-modal .text-slate-100,
+    html[data-theme="light"] #formulas-modal .text-slate-200,
+    html[data-theme="light"] #unit-modal .text-slate-200,
+    html[data-theme="light"] #handwriting-modal .text-slate-200 {
+      color: #0f172a !important;
+    }
+    html[data-theme="light"] #formulas-modal .text-slate-300,
+    html[data-theme="light"] #unit-modal .text-slate-300,
+    html[data-theme="light"] #handwriting-modal .text-slate-300,
+    html[data-theme="light"] #formulas-modal .text-slate-400,
+    html[data-theme="light"] #unit-modal .text-slate-400,
+    html[data-theme="light"] #handwriting-modal .text-slate-400 {
+      color: #475569 !important;
+    }
+    html[data-theme="light"] #formulas-modal .text-indigo-300,
+    html[data-theme="light"] #formulas-modal .text-indigo-400,
+    html[data-theme="light"] #unit-modal .text-indigo-300,
+    html[data-theme="light"] #unit-modal .text-indigo-400,
+    html[data-theme="light"] #handwriting-modal .text-indigo-300 {
+      color: #4338ca !important;
+    }
+    html[data-theme="light"] #formulas-modal .text-amber-300,
+    html[data-theme="light"] #formulas-modal .text-amber-400,
+    html[data-theme="light"] #unit-modal .text-amber-300,
+    html[data-theme="light"] #handwriting-modal .text-amber-300,
+    html[data-theme="light"] #handwriting-modal .text-amber-200 {
+      color: #b45309 !important;
+    }
+    html[data-theme="light"] #formulas-modal .text-emerald-300,
+    html[data-theme="light"] #formulas-modal .text-emerald-400,
+    html[data-theme="light"] #unit-modal .text-emerald-300,
+    html[data-theme="light"] #unit-modal .text-emerald-400,
+    html[data-theme="light"] #handwriting-modal .text-emerald-300 {
+      color: #047857 !important;
+    }
+    html[data-theme="light"] #formulas-modal .border-slate-700,
+    html[data-theme="light"] #formulas-modal .border-slate-800,
+    html[data-theme="light"] #unit-modal .border-slate-700,
+    html[data-theme="light"] #unit-modal .border-slate-800,
+    html[data-theme="light"] #handwriting-modal .border-slate-700,
+    html[data-theme="light"] #handwriting-modal .border-slate-800 {
+      border-color: #cbd5e1 !important;
+    }
+    html[data-theme="light"] #formulas-modal input,
+    html[data-theme="light"] #formulas-modal select,
+    html[data-theme="light"] #unit-modal input,
+    html[data-theme="light"] #unit-modal select,
+    html[data-theme="light"] #handwriting-modal input {
+      background-color: #ffffff !important;
+      color: #0f172a !important;
+      border-color: #cbd5e1 !important;
+    }
+    html[data-theme="light"] #handwriting-modal #hw-canvas {
+      background-color: #ffffff !important;
+    }
+    html[data-theme="light"] [id*="toast"],
+    html[data-theme="light"] .toast {
+      background-color: #ffffff !important;
+      color: #0f172a !important;
+      border-color: #cbd5e1 !important;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12) !important;
     }
   </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between">
 
   <!-- TOP NAVIGATION HEADER -->
-  <header class="bg-slate-900 border-b border-slate-800 p-3 sm:p-4 sticky top-0 z-50 shadow-lg">
+  <header id="app-header" class="bg-white/95 backdrop-blur border-b border-slate-200 p-3 sm:p-4 sticky top-0 z-50 shadow-sm transition-colors">
     <div class="max-w-5xl mx-auto flex justify-between items-center gap-2">
       <div class="flex items-center space-x-2.5 cursor-pointer" onclick="App.showTopicList()">
         <div class="bg-indigo-600 text-white p-2 rounded-lg font-bold text-lg sm:text-xl shadow">⚡</div>
         <div>
-          <h1 class="font-bold text-sm sm:text-lg leading-tight text-slate-100">Engineering Maths Masterclass</h1>
-          <p class="text-[11px] sm:text-xs text-indigo-400 font-medium">L3 Bridging (L3E-B1) & L4 HNC Electrical</p>
+          <h1 id="header-title" class="font-bold text-sm sm:text-lg leading-tight text-slate-900">Engineering Maths Masterclass</h1>
+          <p id="header-subtitle" class="text-[11px] sm:text-xs text-indigo-600 font-medium">L3 Bridging (L3E-B1) & L4 HNC Electrical</p>
         </div>
       </div>
       
       <div class="flex items-center space-x-1.5 sm:space-x-2">
-        <button id="btn-theme-toggle" onclick="App.toggleTheme()" class="bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-500/50 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition">
-          <span>🎨</span> <span class="hidden lg:inline">Module Colours</span>
+        <button id="btn-theme-toggle" onclick="App.toggleTheme()" class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-xs">
+          <span>☀️</span> <span class="hidden lg:inline">Light</span>
         </button>
-        <button id="btn-spaced-nav" onclick="App.showSpacedLearning()" class="bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative">
+        <button id="btn-spaced-nav" onclick="App.showSpacedLearning()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative">
           <span>🧠</span> <span class="hidden sm:inline">Spaced Learning</span>
           <span id="spaced-due-badge" class="hidden bg-amber-500 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full">0</span>
         </button>
-        <button id="btn-mock-exam" onclick="App.showMockExamSetup()" class="bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition">
+        <button id="btn-mock-exam" onclick="App.showMockExamSetup()" class="bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition">
           <span>📝</span> <span class="hidden sm:inline">Mock Exam</span>
         </button>
-        <button onclick="FormulasModule.openModal()" class="bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition">
+        <button id="btn-formulas-nav" onclick="FormulasModule.openModal()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition">
           <span>📐</span> <span class="hidden md:inline">Formulas</span>
         </button>
-        <button onclick="UnitsModule.openModal()" class="bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition">
+        <button id="btn-units-nav" onclick="UnitsModule.openModal()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition">
           <span>📏</span> <span class="hidden md:inline">Units</span>
         </button>
-        <div class="bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700 text-xs flex items-center space-x-1">
-          <span class="text-emerald-400 font-bold" id="score-display">0/0</span>
+        <div id="header-score-pill" class="bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex items-center space-x-1">
+          <span class="text-emerald-600 font-bold" id="score-display">0/0</span>
         </div>
         <div id="auth-container" class="flex items-center">
-          <button id="btn-login" onclick="StorageModule.signInWithGoogle()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1 transition">
+          <button id="btn-login" onclick="StorageModule.signInWithGoogle()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1 transition shadow-xs">
             <span>G</span> <span class="hidden sm:inline">Sign In</span>
           </button>
           <div id="user-profile" class="hidden flex items-center gap-1.5">
             <img id="user-avatar" src="" alt="Avatar" class="w-7 h-7 rounded-full border border-indigo-400">
-            <button onclick="StorageModule.signOutUser()" class="text-[11px] text-slate-400 hover:text-red-400 transition" title="Sign out">Out</button>
+            <button id="btn-logout" onclick="StorageModule.signOutUser()" class="text-[11px] text-slate-500 hover:text-red-600 transition" title="Sign out">Out</button>
           </div>
         </div>
       </div>
@@ -146,19 +456,19 @@
     
     <!-- MODULE & TOPIC DIRECTORY VIEW -->
     <div id="view-topic-list" class="space-y-6">
-      <div class="bg-slate-800/70 p-5 sm:p-6 rounded-2xl border border-slate-700 space-y-4">
+      <div id="directory-hero-card" class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 transition-colors">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 class="text-xl sm:text-2xl font-extrabold text-white">Complete Curriculum Directory</h2>
-            <p class="text-slate-300 text-xs sm:text-sm mt-1">
+            <h2 id="directory-hero-title" class="text-xl sm:text-2xl font-extrabold text-slate-900">Complete Curriculum Directory</h2>
+            <p id="directory-hero-desc" class="text-slate-600 text-xs sm:text-sm mt-1">
               Structured 4-step lessons with visual equation editor input, dynamic knowledge tracking, mock exams, and spaced repetition.
             </p>
           </div>
           <div class="flex flex-wrap gap-2 shrink-0">
-            <button onclick="App.showMockExamSetup()" class="bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+            <button id="dir-btn-exam" onclick="App.showMockExamSetup()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
               📝 Mock Exam
             </button>
-            <button onclick="App.showSpacedLearning()" class="bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
+            <button id="dir-btn-spaced" onclick="App.showSpacedLearning()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
               🧠 Spaced Learning
             </button>
             <button id="resume-btn" onclick="App.resumeSavedTopic()" class="hidden bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition">
@@ -168,14 +478,14 @@
         </div>
 
         <!-- Level Filter Tabs -->
-        <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-700/80">
-          <button onclick="App.filterCurriculum('all')" id="filter-all" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow">
+        <div id="directory-filter-bar" class="flex flex-wrap gap-2 pt-3 border-t border-slate-200">
+          <button onclick="App.filterCurriculum('all')" id="filter-all" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs">
             All Modules
           </button>
-          <button onclick="App.filterCurriculum('L3')" id="filter-L3" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-blue-400 border border-blue-500/30 hover:bg-slate-700">
+          <button onclick="App.filterCurriculum('L3')" id="filter-L3" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-blue-700 border border-slate-200 hover:bg-slate-200">
             🔵 Level 3 Bridging (L3E-B1)
           </button>
-          <button onclick="App.filterCurriculum('L4')" id="filter-L4" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-purple-400 border border-purple-500/30 hover:bg-slate-700">
+          <button onclick="App.filterCurriculum('L4')" id="filter-L4" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-purple-700 border border-slate-200 hover:bg-slate-200">
             🟣 Level 4 HNC Electrical
           </button>
         </div>
@@ -193,12 +503,12 @@
 
     <!-- LESSON & PRACTICE VIEW -->
     <div id="view-lesson" class="hidden space-y-6">
-      <div id="lesson-top-bar" class="bg-slate-800/90 p-3 rounded-xl border border-slate-700 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
+      <div id="lesson-top-bar" class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3">
         <div class="flex items-center gap-2 flex-grow">
-          <button onclick="App.showTopicList()" class="shrink-0 text-slate-300 hover:text-white bg-slate-900 px-3 py-2 rounded-lg border border-slate-700 text-xs font-semibold">
+          <button id="btn-back-modules" onclick="App.showTopicList()" class="shrink-0 text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold transition">
             ← Modules
           </button>
-          <select id="quick-topic-select" onchange="App.selectTopicById(this.value, true)" class="bg-slate-900 border border-slate-700 text-xs text-indigo-300 font-semibold rounded-lg px-3 py-2 w-full"></select>
+          <select id="quick-topic-select" onchange="App.selectTopicById(this.value, true)" class="bg-slate-50 border border-slate-300 text-xs text-indigo-700 font-semibold rounded-lg px-3 py-2 w-full"></select>
         </div>
 
         <div class="flex items-center justify-between md:justify-end gap-2">
@@ -206,7 +516,7 @@
             <button id="btn-tab-lesson" onclick="App.switchTab('lesson')" class="px-3.5 py-2 rounded-lg font-bold bg-indigo-600 text-white text-xs transition">
               📖 4-Step Lesson
             </button>
-            <button id="btn-tab-practice" onclick="App.switchTab('practice')" class="px-3.5 py-2 rounded-lg font-bold bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700 text-xs transition">
+            <button id="btn-tab-practice" onclick="App.switchTab('practice')" class="px-3.5 py-2 rounded-lg font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 text-xs transition">
               ✏️ Practice (10 Qs)
             </button>
           </div>
@@ -218,34 +528,33 @@
 
       <!-- PRACTICE CONTENT CONTAINER -->
       <div id="practice-content" class="hidden space-y-6">
-        <div id="quiz-card-container" class="bg-slate-800 p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5">
+        <div id="quiz-card-container" class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
           <!-- Quiz Progress & Live Mastery Header -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-700 pb-3">
+          <div id="quiz-header-divider" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3">
             <div class="space-y-1">
               <div class="flex flex-wrap items-center gap-2">
-                <span id="quiz-module-pill" class="hidden"></span>
                 <span id="quiz-level-badge" class="text-[10px] px-2 py-0.5 rounded font-bold uppercase"></span>
-                <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider" id="quiz-step-indicator">Question 1 of 10</span>
+                <span class="text-xs font-bold text-indigo-600 uppercase tracking-wider" id="quiz-step-indicator">Question 1 of 10</span>
               </div>
-              <div class="text-xs text-slate-300 font-medium" id="quiz-topic-title"></div>
+              <div class="text-xs text-slate-600 font-medium" id="quiz-topic-title"></div>
             </div>
-            <div id="quiz-live-mastery" class="w-full sm:w-48 bg-slate-900/90 px-3 py-2 rounded-lg border border-slate-700/80 shrink-0"></div>
+            <div id="quiz-live-mastery" class="w-full sm:w-48 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 shrink-0"></div>
           </div>
 
           <!-- Unit Conversion Banner (Step 0 Helper) -->
-          <div id="quiz-unit-banner" class="bg-amber-950/50 border border-amber-500/40 p-3.5 rounded-xl text-amber-200 text-xs flex items-start gap-2.5">
+          <div id="quiz-unit-banner" class="bg-amber-50 border border-amber-300 p-3.5 rounded-xl text-amber-950 text-xs flex items-start gap-2.5">
             <span class="text-base">💡</span>
             <div id="quiz-unit-banner-text" class="leading-relaxed"></div>
           </div>
 
           <!-- Question Prompt + Dynamic Visualiser -->
           <div id="quiz-prompt-row" class="grid grid-cols-1 gap-4 items-stretch">
-            <div id="quiz-prompt-box" class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 space-y-3 flex flex-col justify-between">
-              <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Question</span>
-                <span id="quiz-answer-shape-tag" class="text-[10px] font-mono text-indigo-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Open Answer</span>
+            <div id="quiz-prompt-box" class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 flex flex-col justify-between">
+              <div id="quiz-prompt-header" class="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                <span id="quiz-prompt-label" class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Question</span>
+                <span id="quiz-answer-shape-tag" class="text-[10px] font-mono text-indigo-700 bg-white px-2 py-0.5 rounded border border-slate-200">Open Answer</span>
               </div>
-              <div class="text-base sm:text-lg font-semibold text-slate-100 leading-relaxed flex-grow" id="quiz-question"></div>
+              <div class="text-base sm:text-lg font-semibold text-slate-900 leading-relaxed flex-grow" id="quiz-question"></div>
             </div>
             <div id="quiz-visualiser-slot" class="hidden"></div>
           </div>
@@ -258,10 +567,10 @@
                   🎨 Infinite Canvas <span class="text-[10px] text-slate-400 font-normal">(Wacom / Touch / Mouse)</span>
                 </span>
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <button onclick="Scratchpad.setTool('pen', '#facc15')" class="w-5 h-5 rounded-full bg-yellow-400 ring-2 ring-white" title="Yellow"></button>
-                  <button onclick="Scratchpad.setTool('pen', '#38bdf8')" class="w-5 h-5 rounded-full bg-sky-400" title="Cyan"></button>
-                  <button onclick="Scratchpad.setTool('pen', '#ffffff')" class="w-5 h-5 rounded-full bg-white" title="White"></button>
-                  <button onclick="Scratchpad.setTool('pen', '#4ade80')" class="w-5 h-5 rounded-full bg-emerald-400" title="Green"></button>
+                  <button onclick="Scratchpad.setTool('pen', '#facc15')" class="w-5 h-5 rounded-full bg-yellow-400 ring-2 ring-white" title="Yellow / Amber Ink"></button>
+                  <button onclick="Scratchpad.setTool('pen', '#38bdf8')" class="w-5 h-5 rounded-full bg-sky-400" title="Blue / Cyan Ink"></button>
+                  <button onclick="Scratchpad.setTool('pen', '#ffffff')" class="w-5 h-5 rounded-full bg-white" title="Black / White Ink"></button>
+                  <button onclick="Scratchpad.setTool('pen', '#4ade80')" class="w-5 h-5 rounded-full bg-emerald-400" title="Green Ink"></button>
                   <button onclick="Scratchpad.setTool('eraser')" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded border border-slate-700 ml-1">🧹 Eraser</button>
                   <button onclick="Scratchpad.extendHeight(500)" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-300 px-2 py-1 rounded border border-slate-700">+ Space</button>
                   <button id="btn-fullscreen" onclick="Scratchpad.toggleFullScreen()" class="text-[11px] bg-indigo-950 hover:bg-indigo-900 text-indigo-300 px-2.5 py-1 rounded font-bold border border-indigo-700/60 shadow">⛶ Fullscreen</button>
@@ -276,13 +585,13 @@
           </div>
 
           <!-- STRUCTURED MATHLIVE EQUATION EDITOR CONTAINER (Single Numeric, Multi-Part Numeric, Polar/Complex, or Formula/Text) -->
-          <div id="quiz-open-answer-container" class="bg-slate-900/95 p-4 sm:p-5 rounded-xl border border-indigo-500/40 space-y-3.5"></div>
+          <div id="quiz-open-answer-container" class="bg-slate-50 p-4 sm:p-5 rounded-xl border border-indigo-200 space-y-3.5"></div>
 
           <!-- Round Complete Summary Slot -->
           <div id="quiz-round-summary" class="hidden"></div>
 
           <!-- Step-by-Step Solution Explanation Box -->
-          <div id="quiz-explanation" class="hidden p-4 sm:p-5 rounded-xl bg-slate-900 border border-slate-700 space-y-3"></div>
+          <div id="quiz-explanation" class="hidden p-4 sm:p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-3"></div>
 
           <!-- Next Question Button -->
           <div class="flex justify-end pt-2">
@@ -301,14 +610,14 @@
   <div id="unit-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden"></div>
 
   <!-- MODULAR JAVASCRIPT MODULES (Deferred) -->
-  <script src="storage.js?v=8" defer></script>
+  <script src="storage.js?v=9" defer></script>
   <script src="units.js?v=8" defer></script>
   <script src="formula.js?v=8" defer></script>
-  <script src="scratchpad.js?v=9" defer></script>
+  <script src="scratchpad.js?v=10" defer></script>
   <script src="curriculum.js?v=8" defer></script>
-  <script src="visuals.js?v=2" defer></script>
-  <script src="handwriting.js?v=1" defer></script>
-  <script src="app.js?v=16" defer></script>
+  <script src="visuals.js?v=3" defer></script>
+  <script src="handwriting.js?v=2" defer></script>
+  <script src="app.js?v=17" defer></script>
 
   <script>
     if ('serviceWorker' in navigator) {

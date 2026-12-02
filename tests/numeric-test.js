@@ -69,6 +69,11 @@ function latexToPlain(raw) {
   window.confirm = () => true;
   window.scrollTo = () => {};
   window.ResizeObserver = class { constructor() {} observe() {} unobserve() {} disconnect() {} };
+  // jsdom gap, not an app bug: MathLive reads document.fonts.ready while
+  // loading its fonts; jsdom has no FontFaceSet, so stub a minimal one.
+  if (!window.document.fonts) {
+    window.document.fonts = { ready: Promise.resolve(), status: 'loaded', add() {}, delete() {}, clear() {}, check: () => true, load: () => Promise.resolve([]), addEventListener() {}, removeEventListener() {} };
+  }
   const mastery = (tid) => (JSON.parse(ls('eng_math_v4_topicStats') || '{}')[tid] || {}).mastery;
   const spec = () => App.getCurrentAnswerSpec();
   // Works for a <math-field> and for the plain text fallback input alike.

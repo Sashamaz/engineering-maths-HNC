@@ -9,6 +9,22 @@
 const HandwritingModule = (function () {
   let modalEl = null;
   let canvas = null;
+  // Theme-aware ink: amber on the dark theme, near-black on the light theme,
+  // so what is drawn stays readable on the canvas background in both themes.
+  function isLightTheme() {
+    return document.documentElement && document.documentElement.dataset.theme === 'light';
+  }
+  function inkColor() {
+    return isLightTheme() ? '#0f172a' : '#facc15';
+  }
+  function guideColor() {
+    return isLightTheme() ? 'rgba(100, 116, 139, 0.45)' : 'rgba(71, 85, 105, 0.35)';
+  }
+  // Re-draw with the theme ink (called when the theme changes while the
+  // modal is open). Strokes are stored as geometry, so nothing is lost.
+  function applyTheme() {
+    if (canvas && ctx) redraw();
+  }
   let ctx = null;
   let isDrawing = false;
   let strokes = [];
@@ -131,7 +147,7 @@ const HandwritingModule = (function () {
 
     // Subtle baseline guide
     ctx.save();
-    ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+    ctx.strokeStyle = guideColor();
     ctx.setLineDash([4, 4]);
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -142,7 +158,7 @@ const HandwritingModule = (function () {
 
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#facc15';
+    ctx.strokeStyle = inkColor();
     ctx.lineWidth = 3;
 
     const all = currentStroke ? [...strokes, currentStroke] : strokes;
@@ -736,7 +752,8 @@ const HandwritingModule = (function () {
     appendSymbol,
     recognize,
     updatePreview,
-    confirmInsert
+    confirmInsert,
+    applyTheme
   };
 })();
 

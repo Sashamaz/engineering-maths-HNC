@@ -444,7 +444,7 @@ const VisualsModule = (function () {
     svgBody += `
       <line x1="${srcX}" y1="${topY}" x2="${srcX}" y2="${midY - 22}" stroke="#64748b" stroke-width="2.2"/>
       <line x1="${srcX}" y1="${midY + 22}" x2="${srcX}" y2="${botY}" stroke="#64748b" stroke-width="2.2"/>
-      <circle cx="${srcX}" cy="${midY}" r="22" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2"/>
+      <circle cx="${srcX}" cy="${midY}" r="22" fill="var(--vis-panel)" stroke="#38bdf8" stroke-width="2.2"/>
     `;
 
     if (isAC) {
@@ -460,10 +460,10 @@ const VisualsModule = (function () {
     }
 
     if (vSupply) {
-      svgBody += `<text x="${srcX}" y="${midY + 37}" fill="#f8fafc" font-size="11" font-weight="bold" text-anchor="middle">${vSupply}</text>`;
+      svgBody += `<text x="${srcX}" y="${midY + 37}" fill="var(--vis-text)" font-size="11" font-weight="bold" text-anchor="middle">${vSupply}</text>`;
     }
     if (fSupply) {
-      svgBody += `<text x="${srcX}" y="${midY + 50}" fill="#94a3b8" font-size="10" text-anchor="middle">${fSupply}</text>`;
+      svgBody += `<text x="${srcX}" y="${midY + 50}" fill="var(--vis-muted)" font-size="10" text-anchor="middle">${fSupply}</text>`;
     }
 
     // Current arrow if current is specified
@@ -488,8 +488,8 @@ const VisualsModule = (function () {
 
       maxShow.forEach((comp, idx) => {
         const bx = startX + idx * stepX;
-        svgBody += `<circle cx="${bx}" cy="${topY}" r="3.2" fill="#94a3b8"/>`;
-        svgBody += `<circle cx="${bx}" cy="${botY}" r="3.2" fill="#94a3b8"/>`;
+        svgBody += `<circle cx="${bx}" cy="${topY}" r="3.2" fill="var(--vis-muted)"/>`;
+        svgBody += `<circle cx="${bx}" cy="${botY}" r="3.2" fill="var(--vis-muted)"/>`;
         svgBody += drawVerticalComponent(bx, topY, botY, comp);
       });
     } else {
@@ -515,7 +515,7 @@ const VisualsModule = (function () {
 
     const svg = `
       <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto max-h-56 select-none" role="img" aria-label="${topologyTitle}">
-        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#090d16"/>
+        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="var(--vis-bg)"/>
         ${svgBody}
       </svg>
     `;
@@ -532,10 +532,10 @@ const VisualsModule = (function () {
       const boxH = 16;
       out += `
         <line x1="${x1}" y1="${y}" x2="${cx - boxW / 2}" y2="${y}" stroke="#64748b" stroke-width="2.2"/>
-        <rect x="${cx - boxW / 2}" y="${y - boxH / 2}" width="${boxW}" height="${boxH}" rx="3" fill="#0f172a" stroke="#facc15" stroke-width="2.2"/>
+        <rect x="${cx - boxW / 2}" y="${y - boxH / 2}" width="${boxW}" height="${boxH}" rx="3" fill="var(--vis-panel)" stroke="#facc15" stroke-width="2.2"/>
         <line x1="${cx + boxW / 2}" y1="${y}" x2="${x2}" y2="${y}" stroke="#64748b" stroke-width="2.2"/>
         <text x="${cx}" y="${y - 14}" fill="#facc15" font-size="11" font-weight="bold" text-anchor="middle">${comp.tag}</text>
-        <text x="${cx}" y="${y + 22}" fill="#e2e8f0" font-size="10.5" font-family="monospace" text-anchor="middle">${comp.val}</text>
+        <text x="${cx}" y="${y + 22}" fill="var(--vis-text)" font-size="10.5" font-family="monospace" text-anchor="middle">${comp.val}</text>
       `;
     } else if (comp.type === 'L') {
       const coilW = 44;
@@ -552,7 +552,7 @@ const VisualsModule = (function () {
         <path d="${arcs}" fill="none" stroke="#38bdf8" stroke-width="2.3"/>
         <line x1="${startX + coilW}" y1="${y}" x2="${x2}" y2="${y}" stroke="#64748b" stroke-width="2.2"/>
         <text x="${cx}" y="${y - 14}" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="middle">${comp.tag}</text>
-        <text x="${cx}" y="${y + 22}" fill="#e2e8f0" font-size="10.5" font-family="monospace" text-anchor="middle">${comp.val}</text>
+        <text x="${cx}" y="${y + 22}" fill="var(--vis-text)" font-size="10.5" font-family="monospace" text-anchor="middle">${comp.val}</text>
       `;
     } else if (comp.type === 'C') {
       const gap = 8;
@@ -563,7 +563,7 @@ const VisualsModule = (function () {
         <line x1="${cx + gap / 2}" y1="${y - plateH / 2}" x2="${cx + gap / 2}" y2="${y + plateH / 2}" stroke="#c084fc" stroke-width="2.6"/>
         <line x1="${cx + gap / 2}" y1="${y}" x2="${x2}" y2="${y}" stroke="#64748b" stroke-width="2.2"/>
         <text x="${cx}" y="${y - 16}" fill="#c084fc" font-size="11" font-weight="bold" text-anchor="middle">${comp.tag}</text>
-        <text x="${cx}" y="${y + 24}" fill="#e2e8f0" font-size="10.5" font-family="monospace" text-anchor="middle">${comp.val}</text>
+        <text x="${cx}" y="${y + 24}" fill="var(--vis-text)" font-size="10.5" font-family="monospace" text-anchor="middle">${comp.val}</text>
       `;
     }
     return out;
@@ -578,10 +578,10 @@ const VisualsModule = (function () {
       const boxH = 42;
       out += `
         <line x1="${x}" y1="${y1}" x2="${x}" y2="${cy - boxH / 2}" stroke="#64748b" stroke-width="2.2"/>
-        <rect x="${x - boxW / 2}" y="${cy - boxH / 2}" width="${boxW}" height="${boxH}" rx="3" fill="#0f172a" stroke="#facc15" stroke-width="2.2"/>
+        <rect x="${x - boxW / 2}" y="${cy - boxH / 2}" width="${boxW}" height="${boxH}" rx="3" fill="var(--vis-panel)" stroke="#facc15" stroke-width="2.2"/>
         <line x1="${x}" y1="${cy + boxH / 2}" x2="${x}" y2="${y2}" stroke="#64748b" stroke-width="2.2"/>
         <text x="${x + 13}" y="${cy - 4}" fill="#facc15" font-size="11" font-weight="bold" text-anchor="start">${comp.tag}</text>
-        <text x="${x + 13}" y="${cy + 10}" fill="#e2e8f0" font-size="10" font-family="monospace" text-anchor="start">${comp.val}</text>
+        <text x="${x + 13}" y="${cy + 10}" fill="var(--vis-text)" font-size="10" font-family="monospace" text-anchor="start">${comp.val}</text>
       `;
     } else if (comp.type === 'L') {
       const coilH = 44;
@@ -598,7 +598,7 @@ const VisualsModule = (function () {
         <path d="${arcs}" fill="none" stroke="#38bdf8" stroke-width="2.3"/>
         <line x1="${x}" y1="${startY + coilH}" x2="${x}" y2="${y2}" stroke="#64748b" stroke-width="2.2"/>
         <text x="${x + 13}" y="${cy - 4}" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="start">${comp.tag}</text>
-        <text x="${x + 13}" y="${cy + 10}" fill="#e2e8f0" font-size="10" font-family="monospace" text-anchor="start">${comp.val}</text>
+        <text x="${x + 13}" y="${cy + 10}" fill="var(--vis-text)" font-size="10" font-family="monospace" text-anchor="start">${comp.val}</text>
       `;
     } else if (comp.type === 'C') {
       const gap = 8;
@@ -609,7 +609,7 @@ const VisualsModule = (function () {
         <line x1="${x - plateW / 2}" y1="${cy + gap / 2}" x2="${x + plateW / 2}" y2="${cy + gap / 2}" stroke="#c084fc" stroke-width="2.6"/>
         <line x1="${x}" y1="${cy + gap / 2}" x2="${x}" y2="${y2}" stroke="#64748b" stroke-width="2.2"/>
         <text x="${x + 15}" y="${cy - 4}" fill="#c084fc" font-size="11" font-weight="bold" text-anchor="start">${comp.tag}</text>
-        <text x="${x + 15}" y="${cy + 10}" fill="#e2e8f0" font-size="10" font-family="monospace" text-anchor="start">${comp.val}</text>
+        <text x="${x + 15}" y="${cy + 10}" fill="var(--vis-text)" font-size="10" font-family="monospace" text-anchor="start">${comp.val}</text>
       `;
     }
     return out;
@@ -652,9 +652,9 @@ const VisualsModule = (function () {
 
     const svg = `
       <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto max-h-56 select-none" role="img" aria-label="Impedance Triangle">
-        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#090d16"/>
+        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="var(--vis-bg)"/>
         <!-- Reference Real Axis -->
-        <line x1="45" y1="${yBase}" x2="385" y2="${yBase}" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <line x1="45" y1="${yBase}" x2="385" y2="${yBase}" stroke="var(--vis-panel2)" stroke-width="1.5" stroke-dasharray="4 4"/>
         <text x="392" y="${yBase + 4}" fill="#64748b" font-size="10" font-family="monospace">+R</text>
 
         <!-- Right-Angle Marker -->
@@ -669,9 +669,9 @@ const VisualsModule = (function () {
         <line x1="${x0}" y1="${yBase}" x2="${x1}" y2="${yTip}" stroke="#facc15" stroke-width="3"/>
 
         <!-- Origin Dot & Angle Arc -->
-        <circle cx="${x0}" cy="${yBase}" r="4" fill="#f8fafc"/>
-        <path d="M ${x0 + 34} ${yBase} A 34 34 0 0 ${isCapacitive ? 1 : 0} ${x0 + 30} ${yBase + 16 * sqDir}" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
-        <text x="${x0 + 44}" y="${yBase + 11 * sqDir}" fill="#cbd5e1" font-size="11" font-weight="bold">${angleLabel}</text>
+        <circle cx="${x0}" cy="${yBase}" r="4" fill="var(--vis-text)"/>
+        <path d="M ${x0 + 34} ${yBase} A 34 34 0 0 ${isCapacitive ? 1 : 0} ${x0 + 30} ${yBase + 16 * sqDir}" fill="none" stroke="var(--vis-muted)" stroke-width="1.5"/>
+        <text x="${x0 + 44}" y="${yBase + 11 * sqDir}" fill="var(--vis-line)" font-size="11" font-weight="bold">${angleLabel}</text>
 
         <!-- Labels -->
         <text x="${(x0 + x1) / 2}" y="${yBase + (isCapacitive ? -10 : 18)}" fill="#34d399" font-size="11.5" font-weight="bold" text-anchor="middle">${rLabel}</text>
@@ -709,8 +709,8 @@ const VisualsModule = (function () {
 
     const svg = `
       <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto max-h-56 select-none" role="img" aria-label="AC Power Triangle">
-        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#090d16"/>
-        <line x1="45" y1="${yBase}" x2="385" y2="${yBase}" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="var(--vis-bg)"/>
+        <line x1="45" y1="${yBase}" x2="385" y2="${yBase}" stroke="var(--vis-panel2)" stroke-width="1.5" stroke-dasharray="4 4"/>
 
         <!-- Right-Angle Marker -->
         <polyline points="${x1 - 14},${yBase} ${x1 - 14},${yBase + 14 * sqDir} ${x1},${yBase + 14 * sqDir}" fill="none" stroke="#64748b" stroke-width="1.5"/>
@@ -721,9 +721,9 @@ const VisualsModule = (function () {
         <line x1="${x0}" y1="${yBase}" x2="${x1}" y2="${yTip}" stroke="#facc15" stroke-width="3"/>
 
         <!-- Origin & PF Angle -->
-        <circle cx="${x0}" cy="${yBase}" r="4" fill="#f8fafc"/>
-        <path d="M ${x0 + 34} ${yBase} A 34 34 0 0 ${isLeading ? 1 : 0} ${x0 + 30} ${yBase + 16 * sqDir}" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
-        <text x="${x0 + 44}" y="${yBase + 11 * sqDir}" fill="#cbd5e1" font-size="10.5" font-weight="bold">${pfLabel}</text>
+        <circle cx="${x0}" cy="${yBase}" r="4" fill="var(--vis-text)"/>
+        <path d="M ${x0 + 34} ${yBase} A 34 34 0 0 ${isLeading ? 1 : 0} ${x0 + 30} ${yBase + 16 * sqDir}" fill="none" stroke="var(--vis-muted)" stroke-width="1.5"/>
+        <text x="${x0 + 44}" y="${yBase + 11 * sqDir}" fill="var(--vis-line)" font-size="10.5" font-weight="bold">${pfLabel}</text>
 
         <!-- Labels -->
         <text x="${(x0 + x1) / 2}" y="${yBase + (isLeading ? -10 : 18)}" fill="#34d399" font-size="11.5" font-weight="bold" text-anchor="middle">${pLabel}</text>
@@ -797,19 +797,19 @@ const VisualsModule = (function () {
 
     const svg = `
       <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto max-h-56 select-none" role="img" aria-label="Sinusoidal AC Waveform">
-        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#090d16"/>
+        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="var(--vis-bg)"/>
 
         <!-- Amplitude Guides -->
-        <line x1="${padL}" y1="${midY - ampPx}" x2="${W - padR}" y2="${midY - ampPx}" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3"/>
-        <line x1="${padL}" y1="${midY + ampPx}" x2="${W - padR}" y2="${midY + ampPx}" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="${padL}" y1="${midY - ampPx}" x2="${W - padR}" y2="${midY - ampPx}" stroke="var(--vis-panel2)" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="${padL}" y1="${midY + ampPx}" x2="${W - padR}" y2="${midY + ampPx}" stroke="var(--vis-panel2)" stroke-width="1" stroke-dasharray="3 3"/>
 
         <!-- Axes -->
-        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#475569" stroke-width="1.5"/>
-        <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="#475569" stroke-width="1.5"/>
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="var(--vis-muted)" stroke-width="1.5"/>
+        <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--vis-muted)" stroke-width="1.5"/>
 
         <!-- Y-Axis Labels -->
         <text x="${padL - 6}" y="${midY - ampPx + 4}" fill="#facc15" font-size="9.5" font-family="monospace" text-anchor="end">+${vmStr}</text>
-        <text x="${padL - 6}" y="${midY + 3}" fill="#94a3b8" font-size="9.5" font-family="monospace" text-anchor="end">0</text>
+        <text x="${padL - 6}" y="${midY + 3}" fill="var(--vis-muted)" font-size="9.5" font-family="monospace" text-anchor="end">0</text>
         <text x="${padL - 6}" y="${midY + ampPx + 4}" fill="#facc15" font-size="9.5" font-family="monospace" text-anchor="end">-${vmStr}</text>
 
         <!-- Secondary Shifted Wave (if phase shift between v and i) -->
@@ -820,7 +820,7 @@ const VisualsModule = (function () {
 
         <!-- Top Legend -->
         <text x="${padL + 6}" y="16" fill="#facc15" font-size="10.5" font-weight="bold">v(t) ${freqStr ? '• ' + freqStr : ''}</text>
-        <text x="${W - padR}" y="16" fill="${showSecondaryWave ? '#38bdf8' : '#cbd5e1'}" font-size="10.5" font-weight="bold" text-anchor="end">${phaseStr}</text>
+        <text x="${W - padR}" y="16" fill="${showSecondaryWave ? '#38bdf8' : 'var(--vis-line)'}" font-size="10.5" font-weight="bold" text-anchor="end">${phaseStr}</text>
 
         <!-- X-Axis Angle Ticks -->
         <text x="${padL + plotW * (1 / 3)}" y="${H - 12}" fill="#64748b" font-size="9.5" font-family="monospace" text-anchor="middle">π (180°)</text>
@@ -899,7 +899,7 @@ const VisualsModule = (function () {
         const ty = yBot - normT * plotH;
         targetMarkerSvg = `
           <line x1="${tx.toFixed(1)}" y1="${yBot}" x2="${tx.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="3 3"/>
-          <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="4.5" fill="#38bdf8" stroke="#090d16" stroke-width="1.5"/>
+          <circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="4.5" fill="#38bdf8" stroke="var(--vis-bg)" stroke-width="1.5"/>
           <text x="${Math.min(tx + 6, W - 75).toFixed(1)}" y="${Math.max(ty - 8, yTop + 12).toFixed(1)}" fill="#38bdf8" font-size="10" font-weight="bold">t = ${p.targetTime.display}</text>
         `;
       }
@@ -910,16 +910,16 @@ const VisualsModule = (function () {
 
     const svg = `
       <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto max-h-56 select-none" role="img" aria-label="${modeTitle}">
-        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="#090d16"/>
+        <rect x="0" y="0" width="${W}" height="${H}" rx="10" fill="var(--vis-bg)"/>
 
         <!-- Steady-State Asymptote -->
-        <line x1="${x0}" y1="${yTop}" x2="${W - padR}" y2="${yTop}" stroke="#334155" stroke-width="1.2" stroke-dasharray="4 4"/>
-        <text x="${x0 - 6}" y="${yTop + 4}" fill="#e2e8f0" font-size="10" font-family="monospace" text-anchor="end">${maxLabel}</text>
-        <text x="${x0 - 6}" y="${yBot + 3}" fill="#94a3b8" font-size="10" font-family="monospace" text-anchor="end">0</text>
+        <line x1="${x0}" y1="${yTop}" x2="${W - padR}" y2="${yTop}" stroke="var(--vis-panel2)" stroke-width="1.2" stroke-dasharray="4 4"/>
+        <text x="${x0 - 6}" y="${yTop + 4}" fill="var(--vis-text)" font-size="10" font-family="monospace" text-anchor="end">${maxLabel}</text>
+        <text x="${x0 - 6}" y="${yBot + 3}" fill="var(--vis-muted)" font-size="10" font-family="monospace" text-anchor="end">0</text>
 
         <!-- Axes -->
-        <line x1="${x0}" y1="${yTop}" x2="${x0}" y2="${yBot}" stroke="#475569" stroke-width="1.5"/>
-        <line x1="${x0}" y1="${yBot}" x2="${W - padR}" y2="${yBot}" stroke="#475569" stroke-width="1.5"/>
+        <line x1="${x0}" y1="${yTop}" x2="${x0}" y2="${yBot}" stroke="var(--vis-muted)" stroke-width="1.5"/>
+        <line x1="${x0}" y1="${yBot}" x2="${W - padR}" y2="${yBot}" stroke="var(--vis-muted)" stroke-width="1.5"/>
 
         <!-- 1τ Reference Guides -->
         <line x1="${x1Tau.toFixed(1)}" y1="${yBot}" x2="${x1Tau.toFixed(1)}" y2="${y1Tau.toFixed(1)}" stroke="#64748b" stroke-width="1.2" stroke-dasharray="3 3"/>
@@ -937,7 +937,7 @@ const VisualsModule = (function () {
         ${targetMarkerSvg}
 
         <!-- Time Axis Labels -->
-        <text x="${x1Tau.toFixed(1)}" y="${H - 12}" fill="#cbd5e1" font-size="10" font-family="monospace" text-anchor="middle">${tauLabel}</text>
+        <text x="${x1Tau.toFixed(1)}" y="${H - 12}" fill="var(--vis-line)" font-size="10" font-family="monospace" text-anchor="middle">${tauLabel}</text>
         <text x="${W - padR}" y="${H - 12}" fill="#64748b" font-size="10" font-family="monospace" text-anchor="end">5τ (99.3%)</text>
       </svg>
     `;

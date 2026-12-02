@@ -1,16 +1,25 @@
 /**
  * app.js - Main Application Controller
- * Dedicated Interactive Mathematical Answer Input System (MathLive + Virtual Keyboard):
- *  - Structured visual equation editor (<math-field>) across Practice, Spaced Learning & Mock Exam
- *  - Graceful fallback to plain text inputs if MathLive CDN is unavailable on first load
- *  - Custom multi-tab Virtual Keyboard (fractions, roots, powers/subscripts, brackets, operators,
- *    relations, π, negative numbers, variables x/y/a/b, |x|, %, ∞) with toggle & dismiss
- *  - Native structure editing + Undo / Redo / Clear buttons + Handwriting insertion
- *  - Structured draft storage (LaTeX + MathJSON) fed into existing grading pipeline
- *  - Mathematical equivalence: 1/2, 2/4, 0.5, and 50% all evaluate to 0.5 (±2% tolerance)
+ * Features:
+ *  - Clean Light Theme (Default) & Classic Dark Theme (Switchable with live DOM sync & migration from legacy 'module' theme)
+ *  - Dedicated Interactive Mathematical Answer Input System (MathLive <math-field> + Multi-Tab Virtual Keyboard + Fallback)
+ *  - Safe Recursive-Descent Numeric Expression Evaluator (fractions, powers, sci-notation, % = ÷100, roots; no eval)
+ *  - Four Open Answer Shapes: Single Numeric, Multi-Part Numeric, Polar/Complex, Formula/Text
+ *  - Dynamic Mastery Bars, Spaced Learning, Timed HNC Mock Exam Mode & SVG Visualiser Integration
  */
 const App = (function () {
-  let state = StorageModule.loadState();
+  function normalizeThemeState(rawState) {
+    const s = rawState || {};
+    if (!s.theme || s.theme === 'module' || (s.theme !== 'light' && s.theme !== 'classic')) {
+      s.theme = 'light';
+      try {
+        StorageModule.saveState(s);
+      } catch (_) {}
+    }
+    return s;
+  }
+
+  let state = normalizeThemeState(StorageModule.loadState());
   let quizQuestions = [];
   let currentQuizIndex = 0;
   let roundScore = 0;
@@ -36,145 +45,333 @@ const App = (function () {
   };
 
   // =========================================================================
-  // 12-MODULE COLOUR PALETTE (Used when Theme = 'module')
+  // CENTRALIZED THEME SYSTEM: LIGHT (DEFAULT) & CLASSIC DARK
   // =========================================================================
-  const MODULE_PALETTES = {
-    M0: {
-      name: 'Sky',
-      border: 'border-sky-500/60',
-      activeBorder: 'border-sky-400',
-      topStripe: 'border-t-4 border-t-sky-500',
-      topicHover: 'hover:border-sky-400',
-      pill: 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
-      accentText: 'text-sky-400'
-    },
-    M1: {
-      name: 'Blue',
-      border: 'border-blue-500/60',
-      activeBorder: 'border-blue-400',
-      topStripe: 'border-t-4 border-t-blue-500',
-      topicHover: 'hover:border-blue-400',
-      pill: 'bg-blue-500/20 text-blue-300 border border-blue-500/40',
-      accentText: 'text-blue-400'
-    },
-    M2: {
-      name: 'Cyan',
-      border: 'border-cyan-500/60',
-      activeBorder: 'border-cyan-400',
-      topStripe: 'border-t-4 border-t-cyan-500',
-      topicHover: 'hover:border-cyan-400',
-      pill: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40',
-      accentText: 'text-cyan-400'
-    },
-    M3: {
-      name: 'Teal',
-      border: 'border-teal-500/60',
-      activeBorder: 'border-teal-400',
-      topStripe: 'border-t-4 border-t-teal-500',
-      topicHover: 'hover:border-teal-400',
-      pill: 'bg-teal-500/20 text-teal-300 border border-teal-500/40',
-      accentText: 'text-teal-400'
-    },
-    M4: {
-      name: 'Indigo',
-      border: 'border-indigo-500/60',
-      activeBorder: 'border-indigo-400',
-      topStripe: 'border-t-4 border-t-indigo-500',
-      topicHover: 'hover:border-indigo-400',
-      pill: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40',
-      accentText: 'text-indigo-400'
-    },
-    M5: {
-      name: 'Purple',
-      border: 'border-purple-500/60',
-      activeBorder: 'border-purple-400',
-      topStripe: 'border-t-4 border-t-purple-500',
-      topicHover: 'hover:border-purple-400',
-      pill: 'bg-purple-500/20 text-purple-300 border border-purple-500/40',
-      accentText: 'text-purple-400'
-    },
-    M6: {
-      name: 'Fuchsia',
-      border: 'border-fuchsia-500/60',
-      activeBorder: 'border-fuchsia-400',
-      topStripe: 'border-t-4 border-t-fuchsia-500',
-      topicHover: 'hover:border-fuchsia-400',
-      pill: 'bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40',
-      accentText: 'text-fuchsia-400'
-    },
-    M7: {
-      name: 'Emerald',
-      border: 'border-emerald-500/60',
-      activeBorder: 'border-emerald-400',
-      topStripe: 'border-t-4 border-t-emerald-500',
-      topicHover: 'hover:border-emerald-400',
-      pill: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
-      accentText: 'text-emerald-400'
-    },
-    M8: {
-      name: 'Lime',
-      border: 'border-lime-500/60',
-      activeBorder: 'border-lime-400',
-      topStripe: 'border-t-4 border-t-lime-500',
-      topicHover: 'hover:border-lime-400',
-      pill: 'bg-lime-500/20 text-lime-300 border border-lime-500/40',
-      accentText: 'text-lime-400'
-    },
-    M9: {
-      name: 'Amber',
-      border: 'border-amber-500/60',
-      activeBorder: 'border-amber-400',
-      topStripe: 'border-t-4 border-t-amber-500',
-      topicHover: 'hover:border-amber-400',
-      pill: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
-      accentText: 'text-amber-400'
-    },
-    M10: {
-      name: 'Orange',
-      border: 'border-orange-500/60',
-      activeBorder: 'border-orange-400',
-      topStripe: 'border-t-4 border-t-orange-500',
-      topicHover: 'hover:border-orange-400',
-      pill: 'bg-orange-500/20 text-orange-300 border border-orange-500/40',
-      accentText: 'text-orange-400'
-    },
-    M11: {
-      name: 'Rose',
-      border: 'border-rose-500/60',
-      activeBorder: 'border-rose-400',
-      topStripe: 'border-t-4 border-t-rose-500',
-      topicHover: 'hover:border-rose-400',
-      pill: 'bg-rose-500/20 text-rose-300 border border-rose-500/40',
-      accentText: 'text-rose-400'
-    }
-  };
-
-  const CLASSIC_PALETTE = {
-    name: 'Classic',
-    border: 'border-slate-700',
-    activeBorder: 'border-indigo-400/80',
-    topStripe: '',
-    topicHover: 'hover:border-indigo-500',
-    pill: 'bg-slate-900 text-indigo-300 border border-slate-700',
-    accentText: 'text-indigo-400'
-  };
-
-  function isModuleTheme() {
-    return (state.theme || 'module') === 'module';
+  function isLightTheme() {
+    return (state.theme || 'light') === 'light';
   }
 
-  function getModulePalette(moduleId) {
-    if (!isModuleTheme()) return CLASSIC_PALETTE;
-    return MODULE_PALETTES[moduleId] || MODULE_PALETTES.M0;
+  function getThemeTokens() {
+    if (isLightTheme()) {
+      return {
+        card: 'bg-white border border-slate-200 shadow-sm',
+        cardSub: 'bg-slate-50 border border-slate-200',
+        cardSubAlt: 'bg-slate-100/80 border border-slate-200',
+        moduleNormalCard: 'bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-sm transition-colors',
+        moduleLastCard: 'bg-indigo-50/85 border-2 border-indigo-500 rounded-2xl p-5 space-y-4 shadow-md transition-colors',
+        lastWorkedBadge: 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-indigo-600 text-white inline-flex items-center gap-1 shadow-xs',
+        topicCard: 'bg-slate-50 hover:bg-white border border-slate-200 hover:border-indigo-500 p-4 rounded-xl cursor-pointer transition flex flex-col justify-between group space-y-3 shadow-2xs',
+        topicActiveRing: 'ring-2 ring-indigo-500/50 bg-indigo-50/40',
+        textHeading: 'text-slate-900',
+        textBody: 'text-slate-800',
+        textMuted: 'text-slate-600',
+        textSubtle: 'text-slate-500',
+        textAccent: 'text-indigo-600',
+        divider: 'border-slate-200',
+        btnSecondary: 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300',
+        btnSubtle: 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200',
+        selectClass: 'bg-slate-50 border border-slate-300 text-xs text-indigo-700 font-semibold rounded-lg px-3 py-2 w-full',
+        prefixSelectClass: 'bg-white border border-slate-300 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2.5 text-xs sm:text-sm font-mono font-bold text-indigo-700 shrink-0',
+        fallbackInputClass: 'w-full bg-white border border-slate-300 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-slate-900',
+        openInputBox: 'bg-slate-50 p-4 sm:p-5 rounded-xl border border-indigo-200 space-y-3.5',
+        openSubBox: 'bg-white border border-slate-200 rounded-xl p-3 space-y-2',
+        step1: 'bg-indigo-50/60 p-5 rounded-xl border-l-4 border-indigo-600 border border-indigo-200 space-y-2',
+        step2: 'bg-sky-50/60 p-5 rounded-xl border-l-4 border-sky-600 border border-sky-200 space-y-2',
+        step3: 'chalkboard p-5 rounded-xl border-l-4 border-amber-500 space-y-3',
+        step4: 'bg-emerald-50/60 p-5 rounded-xl border-l-4 border-emerald-600 border border-emerald-200 space-y-2',
+        stepText: 'text-sm text-slate-800 leading-relaxed pt-1',
+        unitBanner: 'bg-amber-50 border border-amber-300 p-3.5 rounded-xl text-amber-950 text-xs flex items-start gap-2.5',
+        explanationBox: 'p-4 sm:p-5 rounded-xl bg-slate-50 border border-slate-200 space-y-3',
+        explanationBody: 'text-xs sm:text-sm text-slate-800 space-y-2 leading-relaxed pt-1',
+        metricBox: 'bg-slate-50 p-3 rounded-xl border border-slate-200',
+        examHud: 'bg-white border border-rose-300 rounded-2xl p-3.5 sm:p-4 shadow-md sticky top-[68px] z-30 space-y-3',
+        examTimerNormal: 'bg-amber-50 border border-amber-300 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-800 flex items-center gap-1.5',
+        examTimerWarn: 'bg-amber-100 border border-amber-400 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-900 flex items-center gap-1.5',
+        examTimerCrit: 'bg-red-100 border border-red-400 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-red-800 flex items-center gap-1.5 animate-pulse',
+        examNavIdle: 'bg-slate-100 text-slate-600 border border-slate-300 hover:border-indigo-400',
+        examNavAnswered: 'bg-indigo-100 text-indigo-800 border border-indigo-300 hover:bg-indigo-200',
+        examNavCurrent: 'bg-slate-800 text-white ring-2 ring-indigo-500',
+        examNavCurrentAnswered: 'bg-indigo-600 text-white ring-2 ring-indigo-300 shadow',
+        examOptSelected: 'border-2 border-indigo-600 bg-indigo-50 transition space-y-1.5 shadow-sm',
+        examOptUnselected: 'border border-slate-200 bg-slate-50 hover:border-indigo-300 transition space-y-1.5',
+        summaryCard: 'bg-slate-50 p-6 rounded-xl border border-indigo-200 text-center space-y-4',
+        summaryCardSpaced: 'bg-slate-50 p-6 rounded-xl border border-emerald-300 text-center space-y-4',
+        reviewCardCorrect: 'bg-slate-50 border border-emerald-300 rounded-xl p-4 sm:p-5 space-y-3',
+        reviewCardWrong: 'bg-slate-50 border border-rose-300 rounded-xl p-4 sm:p-5 space-y-3',
+        reviewUserCorrect: 'p-3 rounded-lg border bg-emerald-50 border-emerald-300 text-emerald-900',
+        reviewUserWrong: 'p-3 rounded-lg border bg-rose-50 border-rose-300 text-rose-900',
+        reviewUserBlank: 'p-3 rounded-lg border bg-white border-slate-200 text-slate-500',
+        reviewAnswerBox: 'p-3 rounded-lg border bg-emerald-50/80 border-emerald-300 text-emerald-900',
+        reviewSolutionBox: 'bg-white border border-slate-200 rounded-lg p-3.5 text-xs sm:text-sm text-slate-800 space-y-1.5 leading-relaxed',
+        masteryTrack: 'w-full h-1.5 bg-slate-200 rounded-full overflow-hidden border border-slate-300/70',
+        masteryPctText: 'font-mono text-slate-700',
+        masteryDueBadge: 'ml-1.5 text-[9px] bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.2 rounded font-bold uppercase'
+      };
+    }
+
+    // Classic Dark Theme
+    return {
+      card: 'bg-[#1b2637] border border-slate-700 shadow-lg',
+      cardSub: 'bg-slate-900/90 border border-slate-700/80',
+      cardSubAlt: 'bg-slate-950 border border-slate-800',
+      moduleNormalCard: 'bg-[#1b2637] border border-slate-700 rounded-2xl p-5 space-y-4 shadow-md transition-colors',
+      moduleLastCard: 'bg-[#283852] border-2 border-indigo-400/80 rounded-2xl p-5 space-y-4 shadow-xl transition-colors',
+      lastWorkedBadge: 'text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-white/15 text-white border border-white/25 inline-flex items-center gap-1 shadow-sm',
+      topicCard: 'bg-slate-900/90 hover:bg-slate-900 border border-slate-700/80 hover:border-indigo-500 p-4 rounded-xl cursor-pointer transition flex flex-col justify-between group space-y-3',
+      topicActiveRing: 'ring-1 ring-white/30',
+      textHeading: 'text-white',
+      textBody: 'text-slate-100',
+      textMuted: 'text-slate-300',
+      textSubtle: 'text-slate-400',
+      textAccent: 'text-indigo-400',
+      divider: 'border-slate-700/80',
+      btnSecondary: 'bg-slate-900 hover:bg-slate-700 text-slate-300 border border-slate-700',
+      btnSubtle: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700',
+      selectClass: 'bg-slate-900 border border-slate-700 text-xs text-indigo-300 font-semibold rounded-lg px-3 py-2 w-full',
+      prefixSelectClass: 'bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2.5 text-xs sm:text-sm font-mono font-bold text-indigo-300 shrink-0',
+      fallbackInputClass: 'w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-white',
+      openInputBox: 'bg-slate-900/95 p-4 sm:p-5 rounded-xl border border-indigo-500/40 space-y-3.5',
+      openSubBox: 'bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2',
+      step1: 'bg-slate-900/90 p-5 rounded-xl border-l-4 border-indigo-500 border border-slate-700/80 space-y-2',
+      step2: 'bg-slate-900/90 p-5 rounded-xl border-l-4 border-sky-500 border border-slate-700/80 space-y-2',
+      step3: 'chalkboard p-5 rounded-xl border-l-4 border-amber-400 space-y-3',
+      step4: 'bg-emerald-950/30 p-5 rounded-xl border-l-4 border-emerald-500 border border-emerald-700/40 space-y-2',
+      stepText: 'text-sm text-slate-200 leading-relaxed pt-1',
+      unitBanner: 'bg-amber-950/50 border border-amber-500/40 p-3.5 rounded-xl text-amber-200 text-xs flex items-start gap-2.5',
+      explanationBox: 'p-4 sm:p-5 rounded-xl bg-slate-900 border border-slate-700 space-y-3',
+      explanationBody: 'text-xs sm:text-sm text-slate-200 space-y-2 leading-relaxed pt-1',
+      metricBox: 'bg-slate-900/90 p-3 rounded-xl border border-slate-800',
+      examHud: 'bg-[#1b2637] border border-rose-500/40 rounded-2xl p-3.5 sm:p-4 shadow-xl sticky top-[68px] z-30 space-y-3',
+      examTimerNormal: 'bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5',
+      examTimerWarn: 'bg-amber-950/80 border border-amber-500/60 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5',
+      examTimerCrit: 'bg-red-950 border border-red-500 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-red-300 flex items-center gap-1.5 animate-pulse',
+      examNavIdle: 'bg-slate-900 text-slate-400 border border-slate-800 hover:border-slate-600',
+      examNavAnswered: 'bg-indigo-950/90 text-indigo-200 border border-indigo-500/60 hover:bg-indigo-900',
+      examNavCurrent: 'bg-slate-800 text-white ring-2 ring-indigo-400',
+      examNavCurrentAnswered: 'bg-indigo-600 text-white ring-2 ring-white shadow',
+      examOptSelected: 'border-2 border-indigo-400 bg-indigo-950/40 transition space-y-1.5 shadow-md',
+      examOptUnselected: 'border border-slate-700 bg-slate-900/90 hover:border-slate-500 transition space-y-1.5',
+      summaryCard: 'bg-slate-900 p-6 rounded-xl border border-indigo-500/50 text-center space-y-4',
+      summaryCardSpaced: 'bg-slate-900 p-6 rounded-xl border border-emerald-500/50 text-center space-y-4',
+      reviewCardCorrect: 'bg-slate-900/95 border border-emerald-500/30 rounded-xl p-4 sm:p-5 space-y-3',
+      reviewCardWrong: 'bg-slate-900/95 border border-rose-500/40 rounded-xl p-4 sm:p-5 space-y-3',
+      reviewUserCorrect: 'p-3 rounded-lg border bg-emerald-950/40 border-emerald-500/40 text-emerald-200',
+      reviewUserWrong: 'p-3 rounded-lg border bg-rose-950/40 border-rose-500/40 text-rose-200',
+      reviewUserBlank: 'p-3 rounded-lg border bg-slate-950 border-slate-800 text-slate-400',
+      reviewAnswerBox: 'p-3 rounded-lg border bg-emerald-950/30 border-emerald-500/40 text-emerald-200',
+      reviewSolutionBox: 'bg-slate-950/90 border border-slate-800 rounded-lg p-3.5 text-xs sm:text-sm text-slate-200 space-y-1.5 leading-relaxed',
+      masteryTrack: 'w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800',
+      masteryPctText: 'font-mono text-slate-300',
+      masteryDueBadge: 'ml-1.5 text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.2 rounded font-bold uppercase'
+    };
   }
 
-  // Guard accidental browser tab close/refresh during an active Mock Exam
-  window.addEventListener('beforeunload', (e) => {
-    if (examState.active) {
-      e.preventDefault();
-      e.returnValue = '';
+  function applyStaticShellTheme() {
+    const light = isLightTheme();
+    document.documentElement.dataset.theme = light ? 'light' : 'classic';
+
+    const metaTheme = document.getElementById('meta-theme-color');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', light ? '#f1f5f9' : '#0f172a');
     }
-  });
+
+    // Header
+    const header = document.getElementById('app-header');
+    if (header) {
+      header.className = light
+        ? 'bg-white/95 backdrop-blur border-b border-slate-200 p-3 sm:p-4 sticky top-0 z-50 shadow-sm transition-colors'
+        : 'bg-slate-900 border-b border-slate-800 p-3 sm:p-4 sticky top-0 z-50 shadow-lg transition-colors';
+    }
+
+    const hTitle = document.getElementById('header-title');
+    if (hTitle) {
+      hTitle.className = light
+        ? 'font-bold text-sm sm:text-lg leading-tight text-slate-900'
+        : 'font-bold text-sm sm:text-lg leading-tight text-slate-100';
+    }
+
+    const hSub = document.getElementById('header-subtitle');
+    if (hSub) {
+      hSub.className = light
+        ? 'text-[11px] sm:text-xs text-indigo-600 font-medium'
+        : 'text-[11px] sm:text-xs text-indigo-400 font-medium';
+    }
+
+    const spacedNav = document.getElementById('btn-spaced-nav');
+    if (spacedNav) {
+      const isLocked = examState.active;
+      spacedNav.className = light
+        ? `bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative${isLocked ? ' opacity-50' : ''}`
+        : `bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative${isLocked ? ' opacity-50' : ''}`;
+    }
+
+    if (!examState.active) {
+      const examNav = document.getElementById('btn-mock-exam');
+      if (examNav) {
+        examNav.className = light
+          ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition'
+          : 'bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition';
+      }
+    }
+
+    const formNav = document.getElementById('btn-formulas-nav');
+    if (formNav) {
+      formNav.className = light
+        ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition'
+        : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition';
+    }
+
+    const unitsNav = document.getElementById('btn-units-nav');
+    if (unitsNav) {
+      unitsNav.className = light
+        ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition'
+        : 'bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition';
+    }
+
+    const scorePill = document.getElementById('header-score-pill');
+    if (scorePill) {
+      scorePill.className = light
+        ? 'bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex items-center space-x-1'
+        : 'bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700 text-xs flex items-center space-x-1';
+    }
+
+    const scoreDisp = document.getElementById('score-display');
+    if (scoreDisp) {
+      scoreDisp.className = light ? 'text-emerald-600 font-bold' : 'text-emerald-400 font-bold';
+    }
+
+    // Directory Hero Card
+    const dirCard = document.getElementById('directory-hero-card');
+    if (dirCard) {
+      dirCard.className = light
+        ? 'bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 transition-colors'
+        : 'bg-slate-800/70 p-5 sm:p-6 rounded-2xl border border-slate-700 space-y-4 transition-colors';
+    }
+
+    const dirTitle = document.getElementById('directory-hero-title');
+    if (dirTitle) {
+      dirTitle.className = light
+        ? 'text-xl sm:text-2xl font-extrabold text-slate-900'
+        : 'text-xl sm:text-2xl font-extrabold text-white';
+    }
+
+    const dirDesc = document.getElementById('directory-hero-desc');
+    if (dirDesc) {
+      dirDesc.className = light
+        ? 'text-slate-600 text-xs sm:text-sm mt-1'
+        : 'text-slate-300 text-xs sm:text-sm mt-1';
+    }
+
+    const dirBtnExam = document.getElementById('dir-btn-exam');
+    if (dirBtnExam) {
+      dirBtnExam.className = light
+        ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold px-3.5 py-2.5 rounded-xl transition'
+        : 'bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 text-xs font-bold px-3.5 py-2.5 rounded-xl transition';
+    }
+
+    const dirBtnSpaced = document.getElementById('dir-btn-spaced');
+    if (dirBtnSpaced) {
+      dirBtnSpaced.className = light
+        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold px-3.5 py-2.5 rounded-xl transition'
+        : 'bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold px-3.5 py-2.5 rounded-xl transition';
+    }
+
+    const dirFilterBar = document.getElementById('directory-filter-bar');
+    if (dirFilterBar) {
+      dirFilterBar.className = light
+        ? 'flex flex-wrap gap-2 pt-3 border-t border-slate-200'
+        : 'flex flex-wrap gap-2 pt-2 border-t border-slate-700/80';
+    }
+
+    // Lesson Top Bar Controls
+    const backBtn = document.getElementById('btn-back-modules');
+    if (backBtn) {
+      backBtn.className = light
+        ? 'shrink-0 text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold transition'
+        : 'shrink-0 text-slate-300 hover:text-white bg-slate-900 px-3 py-2 rounded-lg border border-slate-700 text-xs font-semibold transition';
+    }
+
+    const quickSelect = document.getElementById('quick-topic-select');
+    if (quickSelect) {
+      quickSelect.className = light
+        ? 'bg-slate-50 border border-slate-300 text-xs text-indigo-700 font-semibold rounded-lg px-3 py-2 w-full'
+        : 'bg-slate-900 border border-slate-700 text-xs text-indigo-300 font-semibold rounded-lg px-3 py-2 w-full';
+    }
+
+    // Practice Card Static Chrome
+    const quizHeaderDiv = document.getElementById('quiz-header-divider');
+    if (quizHeaderDiv) {
+      quizHeaderDiv.className = light
+        ? 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-3'
+        : 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-700 pb-3';
+    }
+
+    const quizStep = document.getElementById('quiz-step-indicator');
+    if (quizStep) {
+      quizStep.className = light
+        ? 'text-xs font-bold text-indigo-600 uppercase tracking-wider'
+        : 'text-xs font-bold text-indigo-400 uppercase tracking-wider';
+    }
+
+    const quizTopicTitle = document.getElementById('quiz-topic-title');
+    if (quizTopicTitle) {
+      quizTopicTitle.className = light
+        ? 'text-xs text-slate-600 font-medium'
+        : 'text-xs text-slate-300 font-medium';
+    }
+
+    const quizLiveMastery = document.getElementById('quiz-live-mastery');
+    if (quizLiveMastery) {
+      quizLiveMastery.className = light
+        ? 'w-full sm:w-48 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200 shrink-0'
+        : 'w-full sm:w-48 bg-slate-900/90 px-3 py-2 rounded-lg border border-slate-700/80 shrink-0';
+    }
+
+    const unitBanner = document.getElementById('quiz-unit-banner');
+    if (unitBanner) {
+      unitBanner.className = getThemeTokens().unitBanner;
+    }
+
+    const promptHeader = document.getElementById('quiz-prompt-header');
+    if (promptHeader) {
+      promptHeader.className = light
+        ? 'flex items-center justify-between gap-2 border-b border-slate-200 pb-2'
+        : 'flex items-center justify-between gap-2 border-b border-slate-800 pb-2';
+    }
+
+    const promptLabel = document.getElementById('quiz-prompt-label');
+    if (promptLabel) {
+      promptLabel.className = light
+        ? 'text-[11px] font-bold uppercase tracking-wider text-slate-500'
+        : 'text-[11px] font-bold uppercase tracking-wider text-slate-400';
+    }
+
+    const shapeTag = document.getElementById('quiz-answer-shape-tag');
+    if (shapeTag) {
+      shapeTag.className = light
+        ? 'text-[10px] font-mono text-indigo-700 bg-white px-2 py-0.5 rounded border border-slate-200'
+        : 'text-[10px] font-mono text-indigo-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800';
+    }
+
+    const quizQ = document.getElementById('quiz-question');
+    if (quizQ) {
+      quizQ.className = light
+        ? 'text-base sm:text-lg font-semibold text-slate-900 leading-relaxed flex-grow'
+        : 'text-base sm:text-lg font-semibold text-slate-100 leading-relaxed flex-grow';
+    }
+
+    const openBox = document.getElementById('quiz-open-answer-container');
+    if (openBox) {
+      const wasHidden = openBox.classList.contains('hidden');
+      openBox.className = `${getThemeTokens().openInputBox}${wasHidden ? ' hidden' : ''}`;
+    }
+
+    const expBox = document.getElementById('quiz-explanation');
+    if (expBox) {
+      const wasHidden = expBox.classList.contains('hidden');
+      expBox.className = `${getThemeTokens().explanationBox}${wasHidden ? ' hidden' : ''}`;
+    }
+  }
 
   // =========================================================================
   // MODULAR MATHLIVE EQUATION EDITOR & VIRTUAL KEYBOARD COMPONENT
@@ -349,25 +546,43 @@ const App = (function () {
 
     function renderControlBarHTML(prefixId, defaultFieldId, isMockExam) {
       const hasML = isAvailable();
+      const light = isLightTheme();
+
+      const actionBtnClass = light
+        ? 'px-2 py-1 rounded-lg text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition'
+        : 'px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition';
+
+      const clearBtnClass = light
+        ? 'px-2 py-1 rounded-lg text-[11px] font-semibold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition'
+        : 'px-2 py-1 rounded-lg text-[11px] font-semibold bg-red-950/60 hover:bg-red-900/80 text-red-200 border border-red-800/50 transition';
+
+      const kbBtnClass = light
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center gap-1 transition'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-500/40 flex items-center gap-1 transition';
+
+      const hwBtnClass = light
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 transition'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 flex items-center gap-1 transition';
+
       const kbButtonHtml = hasML
-        ? `<button type="button" id="${prefixId}-kb-btn" onclick="App.toggleMathKeyboard('${prefixId}', '${defaultFieldId}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-500/40 flex items-center gap-1 transition" title="Show or hide on-screen maths keyboard">
+        ? `<button type="button" id="${prefixId}-kb-btn" onclick="App.toggleMathKeyboard('${prefixId}', '${defaultFieldId}')" class="${kbBtnClass}" title="Show or hide on-screen maths keyboard">
              <span>⌨️</span> <span>Keyboard</span>
            </button>`
         : '';
 
       return `
         <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" onclick="App.mathFieldAction('${prefixId}', '${defaultFieldId}', 'undo', ${isMockExam})" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Undo (Ctrl+Z)">
+          <button type="button" onclick="App.mathFieldAction('${prefixId}', '${defaultFieldId}', 'undo', ${isMockExam})" class="${actionBtnClass}" title="Undo (Ctrl+Z)">
             ↶ Undo
           </button>
-          <button type="button" onclick="App.mathFieldAction('${prefixId}', '${defaultFieldId}', 'redo', ${isMockExam})" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Redo (Ctrl+Shift+Z)">
+          <button type="button" onclick="App.mathFieldAction('${prefixId}', '${defaultFieldId}', 'redo', ${isMockExam})" class="${actionBtnClass}" title="Redo (Ctrl+Shift+Z)">
             ↷ Redo
           </button>
-          <button type="button" onclick="App.mathFieldAction('${prefixId}', '${defaultFieldId}', 'clear', ${isMockExam})" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-red-950/60 hover:bg-red-900/80 text-red-200 border border-red-800/50 transition" title="Clear answer">
+          <button type="button" onclick="App.mathFieldAction('${prefixId}', '${defaultFieldId}', 'clear', ${isMockExam})" class="${clearBtnClass}" title="Clear answer">
             ✕ Clear
           </button>
           ${kbButtonHtml}
-          <button type="button" onclick="App.openHandwritingForField('${prefixId}', '${defaultFieldId}', ${isMockExam})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 flex items-center gap-1 transition" title="Draw equation by hand">
+          <button type="button" onclick="App.openHandwritingForField('${prefixId}', '${defaultFieldId}', ${isMockExam})" class="${hwBtnClass}" title="Draw equation by hand">
             <span>✍️</span> <span>Write by hand</span>
           </button>
         </div>
@@ -376,6 +591,7 @@ const App = (function () {
 
     function createFieldMarkup(opts) {
       const { id, ariaLabel, placeholder, initialLatex = '', onChangeAttr = '', onEnterAttr = '' } = opts;
+      const t = getThemeTokens();
       if (isAvailable()) {
         return `
           <math-field
@@ -390,7 +606,7 @@ const App = (function () {
         `;
       }
 
-      // Graceful fallback when MathLive CDN failed to load
+      const prevTextClass = isLightTheme() ? 'text-indigo-700' : 'text-amber-200';
       return `
         <div class="space-y-1.5 w-full">
           <input
@@ -403,9 +619,9 @@ const App = (function () {
             placeholder="${escapeAttr(placeholder || '')}"
             oninput="${onChangeAttr}"
             onkeydown="${onEnterAttr}"
-            class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-white"
+            class="${t.fallbackInputClass}"
           />
-          <div id="${id}-fallback-preview" class="text-xs text-amber-200 min-h-[20px] px-1 overflow-x-auto"></div>
+          <div id="${id}-fallback-preview" class="text-xs ${prevTextClass} min-h-[20px] px-1 overflow-x-auto"></div>
         </div>
       `;
     }
@@ -441,7 +657,6 @@ const App = (function () {
             }
           });
         } else {
-          // Fallback text input listeners
           el.addEventListener('focus', () => {
             activeFieldByPrefix[prefixId] = el.id;
           });
@@ -595,7 +810,6 @@ const App = (function () {
     };
   })();
 
-  // Lightweight structured MathJSON serializer for draft persistence
   function latexToMathJson(latex) {
     const clean = String(latex || '').trim();
     if (!clean) return null;
@@ -606,7 +820,6 @@ const App = (function () {
     return ['Latex', clean];
   }
 
-  // Re-upgrade active open-answer container if MathLive custom element finishes defining asynchronously
   if (window.customElements && typeof window.customElements.whenDefined === 'function') {
     window.customElements.whenDefined('math-field').then(() => {
       MathInputComponent.configureGlobal();
@@ -623,11 +836,6 @@ const App = (function () {
 
   // =========================================================================
   // SAFE RECURSIVE-DESCENT NUMERIC EXPRESSION EVALUATOR (NO eval / NO Function)
-  // Supports:
-  //  - Fractions: 1/2, 3/4, 7/8, 1.5/2, -3/4, nested \frac{1}{2}, \dfrac, \tfrac
-  //  - Powers & sci-notation: 10^3, 2^-3, 10^-6, 1.5×10^6, 1.5x10^-3, 1.5e-3, 1.5E3, 2^3, 5^2
-  //  - Percentages: 50% and 50\% evaluate to 0.5 (÷100), matching 1/2, 2/4, and 0.5
-  //  - Roots, abs & constants: √2, \sqrt{2}, \sqrt[3]{8}, sqrt(2), \left|-5\right|, π, pi
   // =========================================================================
   function isExpressionIncomplete(rawInput) {
     if (rawInput === null || rawInput === undefined) return true;
@@ -648,7 +856,6 @@ const App = (function () {
     let src = String(rawInput).trim();
     if (!src) return NaN;
 
-    // Strip outer math delimiters & sizing commands
     src = src
       .replace(/\\\(|\\\)|\\\[|\\\]|\$\$/g, ' ')
       .replace(/\$/g, ' ')
@@ -663,15 +870,13 @@ const App = (function () {
       .replace(/\\d?t?frac/g, '\\frac')
       .trim();
 
-    // Iteratively unwrap nested \frac{num}{den} -> ((num)/(den))
     let prevFrac = '';
     while (prevFrac !== src) {
       prevFrac = src;
       src = src.replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '(($1)/($2))');
     }
-    if (/\\frac/.test(src)) return NaN; // Unclosed \frac
+    if (/\\frac/.test(src)) return NaN;
 
-    // Iteratively unwrap \sqrt[n]{x} -> nthroot(n, x) and \sqrt{x} -> sqrt(x)
     let prevRoot = '';
     while (prevRoot !== src) {
       prevRoot = src;
@@ -680,13 +885,11 @@ const App = (function () {
     }
     if (/\\sqrt/.test(src)) return NaN;
 
-    // Normalize percentage sign: \% -> %
     src = src.replace(/\\%/g, '%');
     if (options.treatPercentAsUnit) {
       src = src.replace(/%\s*$/, '').trim();
     }
 
-    // Normalize operators, constants & braces
     src = src
       .replace(/\\times|\\cdot|×|·/g, '*')
       .replace(/\\div|÷/g, '/')
@@ -698,11 +901,9 @@ const App = (function () {
       .replace(/\{/g, '(')
       .replace(/\}/g, ')')
       .replace(/\|([^|]+)\|/g, 'abs($1)')
-      // Treat 'x' or 'X' as multiplication between numbers/10^n
       .replace(/(\d|\))\s*[xX]\s*(?=\d|\(|sqrt|nthroot|abs|√|pi)/g, '$1*')
       .trim();
 
-    // Tokenize
     const tokens = [];
     let i = 0;
     while (i < src.length) {
@@ -770,7 +971,6 @@ const App = (function () {
 
     if (tokens.length === 0) return NaN;
 
-    // Insert implicit multiplication tokens (e.g. 2 pi -> 2 * pi, 2(3+4) -> 2*(3+4), 50% 2 -> 50% * 2)
     const expanded = [];
     for (let k = 0; k < tokens.length; k++) {
       const cur = tokens[k];
@@ -1248,7 +1448,6 @@ const App = (function () {
     s = s.replace(/<[^>]*>/g, ' ');
     s = s.replace(/\\\(|\\\)|\\\[|\\\]|\$\$/g, ' ').replace(/\$/g, ' ');
 
-    // Remove trailing unit annotations like \text{ A}, \text{ V}, \text{ W}, \Omega on equations
     s = s.replace(/\\text\{\s*(?:A|V|W|Hz|F|H|s|rad\/s|dB|VA|VAR)\s*\}\s*$/i, '');
     s = s.replace(/\\left|\\right|\\,|\\;|\\:|\\!|\\quad|\\qquad|\\\s+/g, '');
     s = s.replace(/\\text\{([^}]*)\}/g, '$1').replace(/\\mathrm\{([^}]*)\}/g, '$1');
@@ -1532,10 +1731,29 @@ const App = (function () {
     };
   }
 
-  function isWithinTolerance(actualVal, expectedVal, absFloor = 1e-12) {
+  function isWithinTolerance(actualVal, expectedVal) {
     if (!isFinite(actualVal) || isNaN(actualVal)) return false;
-    const tol = Math.max(Math.abs(expectedVal) * 0.02, absFloor);
+    const tol = Math.max(Math.abs(expectedVal) * 0.02, 1e-12);
     return Math.abs(actualVal - expectedVal) <= tol;
+  }
+
+  function isAngleWithinTolerance(actualDeg, expectedDeg) {
+    if (!isFinite(actualDeg) || isNaN(actualDeg)) return false;
+    const tol = Math.max(Math.abs(expectedDeg) * 0.02, 0.5);
+    return Math.abs(actualDeg - expectedDeg) <= tol;
+  }
+
+  function getCurrentAnswerSpec() {
+    if (examState.active && examState.questions[examState.currentIndex]) {
+      return examState.questions[examState.currentIndex].answerSpec || null;
+    }
+    if (quizQuestions[currentQuizIndex]) {
+      if (!quizQuestions[currentQuizIndex].answerSpec) {
+        quizQuestions[currentQuizIndex].answerSpec = classifyQuestionAnswer(quizQuestions[currentQuizIndex]);
+      }
+      return quizQuestions[currentQuizIndex].answerSpec;
+    }
+    return null;
   }
 
   // =========================================================================
@@ -1553,6 +1771,7 @@ const App = (function () {
   `;
 
   function buildPrefixSelectHTML(id, ariaLabel, selectedVal, changeHandler) {
+    const t = getThemeTokens();
     const cleaned = PREFIX_OPTIONS_HTML
       .replace('value="1" selected', 'value="1"')
       .replace(`value="${selectedVal}"`, `value="${selectedVal}" selected`);
@@ -1561,7 +1780,7 @@ const App = (function () {
         id="${id}"
         aria-label="${escapeAttr(ariaLabel)}"
         onchange="${changeHandler}"
-        class="bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2.5 text-xs sm:text-sm font-mono font-bold text-indigo-300 shrink-0"
+        class="${t.prefixSelectClass}"
       >
         ${cleaned}
       </select>
@@ -1569,6 +1788,7 @@ const App = (function () {
   }
 
   function buildOpenInputHTML(spec, prefixId, savedDraft = null, isMockExam = false) {
+    const t = getThemeTokens();
     const enterHandler = isMockExam
       ? `if (event.key === 'Enter') { event.preventDefault(); App.saveExamOpenAnswer(); }`
       : `if (event.key === 'Enter') { event.preventDefault(); App.submitOpenAnswer(); }`;
@@ -1581,7 +1801,7 @@ const App = (function () {
       ? `<button type="button" id="${prefixId}-submit" onclick="App.saveExamOpenAnswer()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow transition shrink-0">Save Answer</button>`
       : `<button type="button" id="${prefixId}-submit" onclick="App.submitOpenAnswer()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow transition shrink-0">Submit Answer</button>`;
 
-    const formatHint = `<p class="text-[11px] text-slate-400">Type or use the equation pad: fractions <span class="font-mono text-slate-300">1/2</span>, powers <span class="font-mono text-slate-300">10^-3</span>, <span class="font-mono text-slate-300">1.5×10^6</span>, <span class="font-mono text-slate-300">50%</span>, or <span class="font-mono text-slate-300">√2</span>.</p>`;
+    const formatHint = `<p class="text-[11px] ${t.textSubtle}">Type or use the equation pad: fractions <span class="font-mono ${t.textBody}">1/2</span>, powers <span class="font-mono ${t.textBody}">10^-3</span>, <span class="font-mono ${t.textBody}">1.5×10^6</span>, <span class="font-mono ${t.textBody}">50%</span>, or <span class="font-mono ${t.textBody}">√2</span>.</p>`;
 
     if (spec.type === 'single_numeric') {
       const defaultFieldId = `${prefixId}-val`;
@@ -1596,10 +1816,10 @@ const App = (function () {
       return `
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="space-y-0.5">
-            <label for="${defaultFieldId}" class="block text-xs font-bold uppercase tracking-wider text-indigo-300">
+            <label for="${defaultFieldId}" class="block text-xs font-bold uppercase tracking-wider ${t.textAccent}">
               Numeric Answer (±2% tolerance)
             </label>
-            <span class="block text-[11px] font-mono text-slate-400">${unitHint}</span>
+            <span class="block text-[11px] font-mono ${t.textSubtle}">${unitHint}</span>
           </div>
           ${MathInputComponent.renderControlBarHTML(prefixId, defaultFieldId, isMockExam)}
         </div>
@@ -1629,10 +1849,10 @@ const App = (function () {
       return `
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="space-y-0.5">
-            <span class="block text-xs font-bold uppercase tracking-wider text-indigo-300">
+            <span class="block text-xs font-bold uppercase tracking-wider ${t.textAccent}">
               Multi-Part Numeric Answer (${spec.parts.length} Values • ±2% each)
             </span>
-            <span class="block text-[11px] font-mono text-slate-400">Enter each value in its labelled unit</span>
+            <span class="block text-[11px] font-mono ${t.textSubtle}">Enter each value in its labelled unit</span>
           </div>
           ${MathInputComponent.renderControlBarHTML(prefixId, defaultFieldId, isMockExam)}
         </div>
@@ -1649,8 +1869,8 @@ const App = (function () {
               : `${part.label}`;
             const partFieldId = `${prefixId}-part-${idx}`;
             return `
-              <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
-                <label for="${partFieldId}" class="block text-xs font-bold text-slate-200">${partLabelText}</label>
+              <div class="${t.openSubBox}">
+                <label for="${partFieldId}" class="block text-xs font-bold ${t.textBody}">${partLabelText}</label>
                 <div class="flex flex-col gap-2">
                   ${MathInputComponent.createFieldMarkup({
                     id: partFieldId,
@@ -1687,18 +1907,18 @@ const App = (function () {
       return `
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="space-y-0.5">
-            <span class="block text-xs font-bold uppercase tracking-wider text-indigo-300">
+            <span class="block text-xs font-bold uppercase tracking-wider ${t.textAccent}">
               Polar Vector Answer (Magnitude & Angle • ±2% tolerance)
             </span>
-            <span class="block text-[11px] font-mono text-slate-400">${spec.magUnit ? `Magnitude unit: ${spec.magUnit}` : ''}</span>
+            <span class="block text-[11px] font-mono ${t.textSubtle}">${spec.magUnit ? `Magnitude unit: ${spec.magUnit}` : ''}</span>
           </div>
           ${MathInputComponent.renderControlBarHTML(prefixId, defaultFieldId, isMockExam)}
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
           <!-- Magnitude Field -->
-          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
-            <label for="${prefixId}-mag" class="block text-xs font-bold text-slate-200">
+          <div class="${t.openSubBox}">
+            <label for="${prefixId}-mag" class="block text-xs font-bold ${t.textBody}">
               Magnitude |Z| ${spec.magUnit ? `(${spec.magUnit})` : ''}
             </label>
             <div class="flex flex-col gap-2">
@@ -1715,8 +1935,8 @@ const App = (function () {
           </div>
 
           <!-- Angle Field (Degrees) -->
-          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
-            <label for="${prefixId}-ang" class="block text-xs font-bold text-slate-200">
+          <div class="${t.openSubBox}">
+            <label for="${prefixId}-ang" class="block text-xs font-bold ${t.textBody}">
               Phase Angle θ (degrees °)
             </label>
             ${MathInputComponent.createFieldMarkup({
@@ -1737,14 +1957,14 @@ const App = (function () {
       `;
     }
 
-    // Default: formula_text (Formula, rearranged equation, word, concept, true/false)
+    // Default: formula_text
     const defaultFieldId = `${prefixId}-text`;
     const textVal = savedDraft && savedDraft.latex !== undefined
       ? savedDraft.latex
       : (savedDraft && savedDraft.rawText !== undefined ? savedDraft.rawText : '');
     return `
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <label for="${defaultFieldId}" class="text-xs font-bold uppercase tracking-wider text-indigo-300">
+        <label for="${defaultFieldId}" class="text-xs font-bold uppercase tracking-wider ${t.textAccent}">
           ${spec.isFormula ? 'Formula / Algebraic Answer' : 'Concept / Text Answer'}
         </label>
         ${MathInputComponent.renderControlBarHTML(prefixId, defaultFieldId, isMockExam)}
@@ -1764,7 +1984,7 @@ const App = (function () {
         ${submitActionBtn}
       </div>
 
-      <p class="text-[11px] text-slate-400">
+      <p class="text-[11px] ${t.textSubtle}">
         ${spec.isFormula
           ? 'Use the visual equation pad or keyboard for stacked fractions, powers, subscripts, roots, and Greek symbols.'
           : 'Case-insensitive and whitespace-insensitive comparison.'}
@@ -1788,7 +2008,6 @@ const App = (function () {
   }
 
   function onOpenInputChanged(prefixId, isMockExam) {
-    // Update fallback preview if MathLive failed to load
     if (!MathInputComponent.isAvailable()) {
       const container = document.getElementById(isMockExam ? 'exam-open-answer-container' : 'quiz-open-answer-container');
       if (container) {
@@ -1927,7 +2146,7 @@ const App = (function () {
       const mult = parseFloat(magPref.value) || 1;
       const userMagBase = magVal * mult;
       const magOk = isWithinTolerance(userMagBase, spec.expectedMagBase);
-      const angOk = isWithinTolerance(angVal, spec.expectedAngleDeg, 0.5);
+      const angOk = isAngleWithinTolerance(angVal, spec.expectedAngleDeg);
       const isCorrect = magOk && angOk;
 
       const sym = prefixLabelMap[magPref.value] ?? '';
@@ -1998,11 +2217,12 @@ const App = (function () {
   }
 
   // =========================================================================
-  // THEME TOGGLE & LIVE VIEW STYLING
+  // THEME TOGGLE & LIVE VIEW STYLING (LIGHT vs CLASSIC DARK)
   // =========================================================================
   function toggleTheme() {
-    state.theme = isModuleTheme() ? 'classic' : 'module';
+    state.theme = isLightTheme() ? 'classic' : 'light';
     StorageModule.saveState(state);
+    applyStaticShellTheme();
     updateThemeButtonUI();
     refreshCurrentViewTheme();
   }
@@ -2011,18 +2231,28 @@ const App = (function () {
     const btn = document.getElementById('btn-theme-toggle');
     if (!btn) return;
 
-    if (isModuleTheme()) {
-      btn.innerHTML = `<span>🎨</span> <span class="hidden lg:inline">Module Colours</span>`;
-      btn.className = "bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-500/50 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-sm";
-      btn.title = "Active: Module Colour-Coded Theme (Click to switch to Classic Dark)";
+    if (isLightTheme()) {
+      btn.innerHTML = `<span>☀️</span> <span class="hidden lg:inline">Light</span>`;
+      btn.className = 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-2xs';
+      btn.title = 'Active: Light Theme (Click to switch to Classic Dark)';
     } else {
-      btn.innerHTML = `<span>🌑</span> <span class="hidden lg:inline">Classic Dark</span>`;
-      btn.className = "bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition";
-      btn.title = "Active: Classic Dark Theme (Click to switch to Module Colours)";
+      btn.innerHTML = `<span>🌙</span> <span class="hidden lg:inline">Dark</span>`;
+      btn.className = 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition';
+      btn.title = 'Active: Classic Dark Theme (Click to switch to Light Theme)';
     }
   }
 
   function refreshCurrentViewTheme() {
+    applyStaticShellTheme();
+
+    // Preserve the scratchpad drawing: re-rendering the lesson below calls
+    // renderQuizQuestion(), which clears the board for a new question — but
+    // a theme change is the same question, so the user's working must
+    // survive it. (The mock exam keeps its own per-question strokes, so it
+    // is left out of this.)
+    const savedStrokes = (!examState.active && window.Scratchpad && typeof Scratchpad.getStrokes === 'function')
+      ? Scratchpad.getStrokes() : null;
+
     const isTopicListVisible = !document.getElementById('view-topic-list')?.classList.contains('hidden');
     const isSpacedVisible = !document.getElementById('view-spaced')?.classList.contains('hidden');
     const isExamVisible = !document.getElementById('view-exam')?.classList.contains('hidden');
@@ -2032,8 +2262,16 @@ const App = (function () {
       filterCurriculum(state.currentFilter);
     } else if (isSpacedVisible) {
       showSpacedLearning();
-    } else if (isExamVisible && examState.active) {
-      renderExamQuestion();
+    } else if (isExamVisible) {
+      if (examState.active) {
+        captureCurrentExamDraft(false);
+        const hud = document.querySelector('#view-exam > div > div:first-child');
+        if (hud) hud.className = getThemeTokens().examHud;
+        updateTimerDisplay();
+        renderExamQuestion();
+      } else {
+        showMockExamSetup();
+      }
     } else if (isLessonViewVisible) {
       const currentQ = quizQuestions[currentQuizIndex];
       const activeTopicId = (quizMode === 'spaced' && currentQ && currentQ.topicId)
@@ -2041,49 +2279,77 @@ const App = (function () {
         : state.currentTopicId;
       const topic = CurriculumModule.getTopicById(activeTopicId);
       applyLessonAndQuizTheme(topic);
+
+      // Re-render open answer box in place if currently answering a question
+      const openBox = document.getElementById('quiz-open-answer-container');
+      if (openBox && !openBox.classList.contains('hidden') && currentQ && !currentQuestionAnswered) {
+        const spec = currentQ.answerSpec || classifyQuestionAnswer(currentQ);
+        const defaultFieldId = getDefaultFieldIdForSpec('quiz-ans', spec);
+        openBox.innerHTML = buildOpenInputHTML(spec, 'quiz-ans', currentQ.userDraft, false);
+        MathInputComponent.bindFields(openBox, 'quiz-ans', defaultFieldId, false);
+      }
+
+      // Refresh lesson card classes if lesson tab is visible
+      const lessonContent = document.getElementById('lesson-content');
+      if (lessonContent && !lessonContent.classList.contains('hidden')) {
+        selectTopicById(state.currentTopicId, false);
+      }
     }
+
+    // Put the drawing back before re-theming the canvases, so applyTheme()
+    // re-maps the primary ink of the restored strokes to the new theme.
+    if (savedStrokes && savedStrokes.length && window.Scratchpad && typeof Scratchpad.setStrokes === 'function') {
+      Scratchpad.setStrokes(savedStrokes);
+    }
+
+    // Canvases are not re-created by the view re-render above, so re-theme
+    // them in place: the scratchpad re-maps its primary ink and the
+    // handwriting canvas re-draws with the theme ink. Nothing is lost.
+    if (window.Scratchpad && typeof Scratchpad.applyTheme === 'function') Scratchpad.applyTheme();
+    if (window.HandwritingModule && typeof HandwritingModule.applyTheme === 'function') HandwritingModule.applyTheme();
   }
 
   function applyLessonAndQuizTheme(topic) {
-    const pal = getModulePalette(topic.moduleId);
+    const t = getThemeTokens();
     const hiddenSuffix = quizMode === 'spaced' ? ' hidden' : '';
 
     const topBar = document.getElementById('lesson-top-bar');
     if (topBar) {
-      topBar.className = isModuleTheme()
-        ? `bg-[#1b2637] p-3 rounded-xl border ${pal.border} ${pal.topStripe} flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 shadow-md transition-colors${hiddenSuffix}`
-        : `bg-[#1b2637] p-3 rounded-xl border border-slate-700 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3${hiddenSuffix}`;
+      topBar.className = isLightTheme()
+        ? `bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 transition-colors${hiddenSuffix}`
+        : `bg-[#1b2637] p-3 rounded-xl border border-slate-700 flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 transition-colors${hiddenSuffix}`;
     }
 
     const lessonCard = document.getElementById('lesson-main-card');
     if (lessonCard) {
-      lessonCard.className = isModuleTheme()
-        ? `bg-[#1b2637] p-5 sm:p-7 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-6 shadow-lg transition-colors`
-        : `bg-[#1b2637] p-5 sm:p-7 rounded-2xl border border-slate-700 space-y-6 shadow-lg`;
+      lessonCard.className = `${t.card} p-5 sm:p-7 rounded-2xl space-y-6 transition-colors`;
     }
 
     const lessonModLabel = document.getElementById('lesson-module-label');
     if (lessonModLabel) {
-      lessonModLabel.className = isModuleTheme()
-        ? `text-xs font-bold px-2.5 py-0.5 rounded-md ${pal.pill}`
-        : `text-xs text-indigo-400 font-semibold`;
+      lessonModLabel.className = `text-xs ${t.textAccent} font-semibold`;
     }
 
     const quizCard = document.getElementById('quiz-card-container');
     if (quizCard) {
-      quizCard.className = isModuleTheme()
-        ? `bg-[#1b2637] p-4 sm:p-6 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-5 shadow-lg transition-colors`
-        : `bg-[#1b2637] p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5`;
+      quizCard.className = `${t.card} p-4 sm:p-6 rounded-2xl space-y-5 transition-colors`;
     }
 
     const quizModPill = document.getElementById('quiz-module-pill');
     if (quizModPill) {
-      if (isModuleTheme()) {
-        quizModPill.innerText = `${topic.moduleId} • ${topic.moduleTitle.replace(/^Module \d+:\s*/, '')}`;
-        quizModPill.className = `text-[10px] px-2.5 py-0.5 rounded font-bold ${pal.pill}`;
-        quizModPill.classList.remove('hidden');
+      quizModPill.classList.add('hidden');
+    }
+
+    // Update active/inactive tab buttons
+    const btnLesson = document.getElementById('btn-tab-lesson');
+    const btnPractice = document.getElementById('btn-tab-practice');
+    if (btnLesson && btnPractice) {
+      if (state.currentTab === 'practice') {
+        btnPractice.className = 'px-3.5 py-2 rounded-lg font-bold bg-indigo-600 text-white text-xs transition';
+        btnLesson.className = `px-3.5 py-2 rounded-lg font-bold ${t.btnSecondary} text-xs transition`;
       } else {
-        quizModPill.classList.add('hidden');
+        btnLesson.className = 'px-3.5 py-2 rounded-lg font-bold bg-indigo-600 text-white text-xs transition';
+        btnPractice.className = `px-3.5 py-2 rounded-lg font-bold ${t.btnSecondary} text-xs transition`;
       }
     }
   }
@@ -2166,13 +2432,14 @@ const App = (function () {
     const m = stats.mastery || 0;
     const isLearned = stats.attempts > 0 || m > 0;
     const isDue = isLearned && Date.now() >= (stats.nextReview || 0);
+    const light = isLightTheme();
 
     if (!isLearned) {
       return {
         pct: 0,
         label: 'Not Started',
-        textClass: 'text-slate-400',
-        barClass: 'bg-slate-700',
+        textClass: light ? 'text-slate-500' : 'text-slate-400',
+        barClass: light ? 'bg-slate-300' : 'bg-slate-700',
         isDue: false
       };
     }
@@ -2180,7 +2447,7 @@ const App = (function () {
       return {
         pct: m,
         label: 'Needs Practice',
-        textClass: 'text-rose-400',
+        textClass: light ? 'text-rose-600' : 'text-rose-400',
         barClass: 'bg-rose-500',
         isDue
       };
@@ -2189,34 +2456,35 @@ const App = (function () {
       return {
         pct: m,
         label: 'Developing',
-        textClass: 'text-amber-300',
-        barClass: 'bg-amber-400',
+        textClass: light ? 'text-amber-600' : 'text-amber-300',
+        barClass: light ? 'bg-amber-500' : 'bg-amber-400',
         isDue
       };
     }
     return {
       pct: m,
       label: 'Mastered',
-      textClass: 'text-emerald-400',
-      barClass: 'bg-emerald-400',
+      textClass: light ? 'text-emerald-600' : 'text-emerald-400',
+      barClass: light ? 'bg-emerald-500' : 'bg-emerald-400',
       isDue
     };
   }
 
   function renderMasteryBar(topicId, showDueTag = true) {
+    const t = getThemeTokens();
     const stats = getTopicStats(topicId);
     const meta = getMasteryMeta(stats);
     const dueBadge = (showDueTag && meta.isDue)
-      ? `<span class="ml-1.5 text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.2 rounded font-bold uppercase">Due</span>`
+      ? `<span class="${t.masteryDueBadge}">Due</span>`
       : '';
 
     return `
       <div class="w-full space-y-1">
         <div class="flex justify-between items-center text-[10px] font-bold">
           <span class="${meta.textClass} flex items-center">${meta.label}${dueBadge}</span>
-          <span class="font-mono text-slate-300">${meta.pct}%</span>
+          <span class="${t.masteryPctText}">${meta.pct}%</span>
         </div>
-        <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+        <div class="${t.masteryTrack}">
           <div class="h-full ${meta.barClass} transition-all duration-500 rounded-full" style="width: ${meta.pct}%"></div>
         </div>
       </div>
@@ -2280,24 +2548,27 @@ const App = (function () {
   function setExamHeaderLockUI(locked) {
     const examBtn = document.getElementById('btn-mock-exam');
     const spacedBtn = document.getElementById('btn-spaced-nav');
+    const light = isLightTheme();
 
     if (examBtn) {
       if (locked) {
         examBtn.innerHTML = `<span>⏱️</span> <span class="hidden sm:inline">Exam Active</span>`;
-        examBtn.className = "bg-rose-600 text-white border border-rose-400 text-xs px-2.5 py-2 rounded-lg font-bold flex items-center gap-1.5 shadow animate-pulse";
+        examBtn.className = 'bg-rose-600 text-white border border-rose-400 text-xs px-2.5 py-2 rounded-lg font-bold flex items-center gap-1.5 shadow animate-pulse';
       } else {
         examBtn.innerHTML = `<span>📝</span> <span class="hidden sm:inline">Mock Exam</span>`;
-        examBtn.className = "bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition";
+        examBtn.className = light
+          ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition'
+          : 'bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition';
       }
     }
 
     if (spacedBtn) {
       if (locked) {
         spacedBtn.classList.add('opacity-50');
-        spacedBtn.title = "Locked during active Mock Exam";
+        spacedBtn.title = 'Locked during active Mock Exam';
       } else {
         spacedBtn.classList.remove('opacity-50');
-        spacedBtn.title = "";
+        spacedBtn.title = '';
       }
     }
   }
@@ -2331,14 +2602,21 @@ const App = (function () {
   function filterCurriculum(level) {
     state.currentFilter = level;
     StorageModule.saveState(state);
+    const t = getThemeTokens();
+    const light = isLightTheme();
 
     ['all', 'L3', 'L4'].forEach(code => {
       const btn = document.getElementById(`filter-${code}`);
       if (!btn) return;
       if (code === level) {
-        btn.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow";
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs';
       } else {
-        btn.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-700";
+        const levelText = code === 'L3'
+          ? (light ? 'text-blue-700' : 'text-blue-400')
+          : (code === 'L4' ? (light ? 'text-purple-700' : 'text-purple-400') : t.textBody);
+        btn.className = light
+          ? `px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 ${levelText} border border-slate-200 hover:bg-slate-200`
+          : `px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 ${levelText} border border-slate-700 hover:bg-slate-700`;
       }
     });
 
@@ -2351,62 +2629,42 @@ const App = (function () {
     const filteredMods = CurriculumModule.modules.filter(m => level === 'all' || m.levelCode === level);
 
     container.innerHTML = filteredMods.map(mod => {
-      const pal = getModulePalette(mod.moduleId);
       const isLastModule = (mod.moduleId === lastModuleId);
-
-      // Standard module background: #1b2637 | Last worked-on module background: lighter #283852
-      const boxBg = isLastModule ? 'bg-[#283852]' : 'bg-[#1b2637]';
-      const boxBorder = isLastModule
-        ? `border-2 ${pal.activeBorder} shadow-xl`
-        : `border ${pal.border} shadow-md`;
-
-      const modContainerClass = isModuleTheme()
-        ? `${boxBg} ${boxBorder} ${pal.topStripe} rounded-2xl p-5 space-y-4 transition-colors`
-        : `${boxBg} ${boxBorder} rounded-2xl p-5 space-y-4 transition-colors`;
-
-      const topicCardClass = isModuleTheme()
-        ? `bg-slate-900/95 hover:bg-slate-900 border border-slate-700/90 ${pal.topicHover} p-4 rounded-xl cursor-pointer transition flex flex-col justify-between group space-y-3`
-        : `bg-slate-900/90 hover:bg-slate-900 border border-slate-700/80 hover:border-indigo-500 p-4 rounded-xl cursor-pointer transition flex flex-col justify-between group space-y-3`;
-
-      const modPillHtml = isModuleTheme()
-        ? `<span class="text-[10px] px-2 py-0.5 rounded font-mono font-bold ${pal.pill}">${mod.moduleId}</span>`
-        : '';
-
+      const modContainerClass = isLastModule ? t.moduleLastCard : t.moduleNormalCard;
       const lastWorkedBadge = isLastModule
-        ? `<span class="text-[10px] px-2.5 py-0.5 rounded-full font-bold bg-white/15 text-white border border-white/25 inline-flex items-center gap-1 shadow-sm">📍 Last Worked On</span>`
+        ? `<span class="${t.lastWorkedBadge}">📍 Last Worked On</span>`
         : '';
 
       return `
         <div class="${modContainerClass}">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b ${t.divider} pb-3">
             <div>
               <div class="flex flex-wrap items-center gap-2 mb-1">
-                ${modPillHtml}
                 <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ${mod.badgeClass}">${mod.levelLabel}</span>
                 ${lastWorkedBadge}
-                <span class="text-xs text-slate-400 font-mono">${mod.topics.length} Individual Lessons</span>
+                <span class="text-xs ${t.textSubtle} font-mono">${mod.topics.length} Individual Lessons</span>
               </div>
-              <h3 class="text-lg font-extrabold text-white">${mod.moduleTitle}</h3>
-              <p class="text-xs text-slate-300/90 mt-0.5">${mod.moduleDesc}</p>
+              <h3 class="text-lg font-extrabold ${t.textHeading}">${mod.moduleTitle}</h3>
+              <p class="text-xs ${t.textMuted} mt-0.5">${mod.moduleDesc}</p>
             </div>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            ${mod.topics.map(t => {
-              const isLastTopic = (t.id === state.currentTopicId);
+            ${mod.topics.map(topic => {
+              const isLastTopic = (topic.id === state.currentTopicId);
               return `
-                <div onclick="App.selectTopicById('${t.id}', true)" class="${topicCardClass} ${isLastTopic ? 'ring-1 ring-white/30' : ''}">
+                <div onclick="App.selectTopicById('${topic.id}', true)" class="${t.topicCard} ${isLastTopic ? t.topicActiveRing : ''}">
                   <div>
                     <div class="flex justify-between items-center gap-1 mb-1.5">
-                      <span class="text-xs font-mono font-bold ${pal.accentText}">Topic ${t.id}</span>
-                      <span class="text-[10px] text-slate-400 font-mono">${isLastTopic ? '◀ Active' : `${getTopicStats(t.id).attempts} Qs`}</span>
+                      <span class="text-xs font-mono font-bold ${t.textAccent}">Topic ${topic.id}</span>
+                      <span class="text-[10px] ${t.textSubtle} font-mono">${isLastTopic ? '◀ Active' : `${getTopicStats(topic.id).attempts} Qs`}</span>
                     </div>
-                    <h4 class="font-bold text-sm text-slate-100 group-hover:text-white leading-snug">${t.title.replace(/^[0-9.]+\s*/, '')}</h4>
+                    <h4 class="font-bold text-sm ${t.textBody} leading-snug">${topic.title.replace(/^[0-9.]+\s*/, '')}</h4>
                   </div>
 
-                  <div class="space-y-2.5 pt-2 border-t border-slate-800/80">
-                    ${renderMasteryBar(t.id, true)}
-                    <div class="flex justify-between items-center text-[11px] font-semibold ${pal.accentText} pt-0.5">
+                  <div class="space-y-2.5 pt-2 border-t ${t.divider}">
+                    ${renderMasteryBar(topic.id, true)}
+                    <div class="flex justify-between items-center text-[11px] font-semibold ${t.textAccent} pt-0.5">
                       <span>Open Lesson & Practice</span>
                       <span class="group-hover:translate-x-1 transition-transform">→</span>
                     </div>
@@ -2441,6 +2699,8 @@ const App = (function () {
     if (!confirmAbandonExam()) return;
     quizMode = 'topic';
     const topic = CurriculumModule.getTopicById(topicId);
+    const t = getThemeTokens();
+    const light = isLightTheme();
 
     state.currentTopicId = topic.id;
     localStorage.setItem('eng_math_v4_view', 'lesson');
@@ -2457,71 +2717,77 @@ const App = (function () {
     if (select) select.value = topic.id;
 
     const allTopics = CurriculumModule.getAllTopics();
-    const currentIdx = allTopics.findIndex(t => t.id === topic.id);
+    const currentIdx = allTopics.findIndex(item => item.id === topic.id);
     const prevTopic = currentIdx > 0 ? allTopics[currentIdx - 1] : null;
     const nextTopic = currentIdx < allTopics.length - 1 ? allTopics[currentIdx + 1] : null;
+
+    const step1Header = light ? 'text-indigo-700' : 'text-indigo-400';
+    const step2Header = light ? 'text-sky-700' : 'text-sky-400';
+    const step3Header = light ? 'text-amber-700' : 'text-amber-400';
+    const step4Header = light ? 'text-emerald-700' : 'text-emerald-400';
+    const step3Body = light ? 'text-sm text-slate-900 leading-relaxed pt-1' : 'text-sm text-slate-100 leading-relaxed pt-1';
 
     const lessonContainer = document.getElementById('lesson-content');
     if (lessonContainer) {
       lessonContainer.innerHTML = `
-        <div id="lesson-main-card" class="bg-[#1b2637] p-5 sm:p-7 rounded-2xl border border-slate-700 space-y-6 shadow-lg">
-          <div class="border-b border-slate-700 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div id="lesson-main-card" class="${t.card} p-5 sm:p-7 rounded-2xl space-y-6 transition-colors">
+          <div class="border-b ${t.divider} pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="space-y-1.5">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ${topic.badgeClass}">${topic.levelLabel}</span>
-                <span id="lesson-module-label" class="text-xs text-indigo-400 font-semibold">${topic.moduleTitle}</span>
+                <span id="lesson-module-label" class="text-xs ${t.textAccent} font-semibold">${topic.moduleTitle}</span>
               </div>
-              <h2 class="text-xl sm:text-2xl font-black text-white">${topic.title}</h2>
+              <h2 class="text-xl sm:text-2xl font-black ${t.textHeading}">${topic.title}</h2>
             </div>
-            <div class="w-full md:w-56 bg-slate-900/90 p-3 rounded-xl border border-slate-700/80 shrink-0">
+            <div class="w-full md:w-56 ${t.cardSub} p-3 rounded-xl shrink-0">
               ${renderMasteryBar(topic.id, true)}
             </div>
           </div>
 
           <!-- STEP 1 -->
-          <div class="bg-slate-900/90 p-5 rounded-xl border-l-4 border-indigo-500 border border-slate-700/80 space-y-2">
-            <div class="flex items-center gap-2 text-indigo-400 font-extrabold text-sm uppercase tracking-wider">
+          <div class="${t.step1}">
+            <div class="flex items-center gap-2 ${step1Header} font-extrabold text-sm uppercase tracking-wider">
               <span class="bg-indigo-600 text-white w-6 h-6 rounded-full inline-flex items-center justify-center text-xs">1</span>
               <span>Step 1: The Basic Idea (Layman's Terms & Physical Analogy)</span>
             </div>
-            <div class="text-sm text-slate-200 leading-relaxed pt-1">${topic.step1}</div>
+            <div class="${t.stepText}">${topic.step1}</div>
           </div>
 
           <!-- STEP 2 -->
-          <div class="bg-slate-900/90 p-5 rounded-xl border-l-4 border-sky-500 border border-slate-700/80 space-y-2">
-            <div class="flex items-center gap-2 text-sky-400 font-extrabold text-sm uppercase tracking-wider">
+          <div class="${t.step2}">
+            <div class="flex items-center gap-2 ${step2Header} font-extrabold text-sm uppercase tracking-wider">
               <span class="bg-sky-600 text-white w-6 h-6 rounded-full inline-flex items-center justify-center text-xs">2</span>
               <span>Step 2: How Engineers Use It in Real Circuits</span>
             </div>
-            <div class="text-sm text-slate-200 leading-relaxed pt-1">${topic.step2}</div>
+            <div class="${t.stepText}">${topic.step2}</div>
           </div>
 
           <!-- STEP 3 -->
-          <div class="chalkboard p-5 rounded-xl border-l-4 border-amber-400 space-y-3">
-            <div class="flex items-center gap-2 text-amber-400 font-extrabold text-sm uppercase tracking-wider">
+          <div class="${t.step3}">
+            <div class="flex items-center gap-2 ${step3Header} font-extrabold text-sm uppercase tracking-wider">
               <span class="bg-amber-500 text-slate-950 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-black">3</span>
               <span>Step 3: Formula, Variable Units & Transpositions</span>
             </div>
-            <div class="text-sm text-slate-100 leading-relaxed pt-1">${topic.step3}</div>
+            <div class="${step3Body}">${topic.step3}</div>
           </div>
 
           <!-- STEP 4 -->
-          <div class="bg-emerald-950/30 p-5 rounded-xl border-l-4 border-emerald-500 border border-emerald-700/40 space-y-2">
-            <div class="flex items-center gap-2 text-emerald-400 font-extrabold text-sm uppercase tracking-wider">
+          <div class="${t.step4}">
+            <div class="flex items-center gap-2 ${step4Header} font-extrabold text-sm uppercase tracking-wider">
               <span class="bg-emerald-600 text-white w-6 h-6 rounded-full inline-flex items-center justify-center text-xs">4</span>
               <span>Step 4: Step-by-Step Worked Example (with Unit Conversions)</span>
             </div>
-            <div class="text-sm text-slate-200 leading-relaxed space-y-1.5 pt-1">${topic.step4}</div>
+            <div class="${t.stepText} space-y-1.5">${topic.step4}</div>
           </div>
 
           <!-- DYNAMIC CIRCUIT / WAVEFORM DIAGRAM (Auto-hides if non-circuit topic) -->
           <div id="lesson-visualiser-slot" class="hidden"></div>
 
           <!-- Bottom Action Bar -->
-          <div class="pt-4 border-t border-slate-700 flex flex-col sm:flex-row justify-between items-center gap-3">
+          <div class="pt-4 border-t ${t.divider} flex flex-col sm:flex-row justify-between items-center gap-3">
             <div class="flex gap-2 w-full sm:w-auto">
-              ${prevTopic ? `<button onclick="App.selectTopicById('${prevTopic.id}', true)" class="px-3 py-2 bg-slate-900 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700">◀ Prev: ${prevTopic.id}</button>` : ''}
-              ${nextTopic ? `<button onclick="App.selectTopicById('${nextTopic.id}', true)" class="px-3 py-2 bg-slate-900 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg border border-slate-700">Next: ${nextTopic.id} ▶</button>` : ''}
+              ${prevTopic ? `<button onclick="App.selectTopicById('${prevTopic.id}', true)" class="px-3 py-2 ${t.btnSecondary} text-xs font-semibold rounded-lg transition">◀ Prev: ${prevTopic.id}</button>` : ''}
+              ${nextTopic ? `<button onclick="App.selectTopicById('${nextTopic.id}', true)" class="px-3 py-2 ${t.btnSecondary} text-xs font-semibold rounded-lg transition">Next: ${nextTopic.id} ▶</button>` : ''}
             </div>
             <button onclick="App.switchTab('practice')" class="w-full sm:w-auto px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-lg transition">
               ✏️ Start 10-Question Practice for Topic ${topic.id} →
@@ -2560,6 +2826,7 @@ const App = (function () {
     state.currentTab = tab;
     if (persist) StorageModule.saveState(state);
 
+    const t = getThemeTokens();
     const lessonContent = document.getElementById('lesson-content');
     const practiceContent = document.getElementById('practice-content');
     const btnLesson = document.getElementById('btn-tab-lesson');
@@ -2568,15 +2835,15 @@ const App = (function () {
     if (tab === 'lesson') {
       lessonContent?.classList.remove('hidden');
       practiceContent?.classList.add('hidden');
-      if (btnLesson) btnLesson.className = "px-3.5 py-2 rounded-lg font-bold bg-indigo-600 text-white text-xs transition";
-      if (btnPractice) btnPractice.className = "px-3.5 py-2 rounded-lg font-bold bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700 text-xs transition";
+      if (btnLesson) btnLesson.className = 'px-3.5 py-2 rounded-lg font-bold bg-indigo-600 text-white text-xs transition';
+      if (btnPractice) btnPractice.className = `px-3.5 py-2 rounded-lg font-bold ${t.btnSecondary} text-xs transition`;
       if (lessonContent) renderMath(lessonContent);
     } else {
       mountScratchpad('practice-scratchpad-slot');
       lessonContent?.classList.add('hidden');
       practiceContent?.classList.remove('hidden');
-      if (btnPractice) btnPractice.className = "px-3.5 py-2 rounded-lg font-bold bg-indigo-600 text-white text-xs transition";
-      if (btnLesson) btnLesson.className = "px-3.5 py-2 rounded-lg font-bold bg-slate-900 text-slate-300 hover:bg-slate-700 border border-slate-700 text-xs transition";
+      if (btnPractice) btnPractice.className = 'px-3.5 py-2 rounded-lg font-bold bg-indigo-600 text-white text-xs transition';
+      if (btnLesson) btnLesson.className = `px-3.5 py-2 rounded-lg font-bold ${t.btnSecondary} text-xs transition`;
       setTimeout(() => {
         if (window.Scratchpad) Scratchpad.init(true);
         if (practiceContent) renderMath(practiceContent);
@@ -2592,6 +2859,8 @@ const App = (function () {
     localStorage.setItem('eng_math_v4_view', 'spaced');
     hideAllViews();
 
+    const t = getThemeTokens();
+    const light = isLightTheme();
     const container = document.getElementById('view-spaced');
     if (!container) return;
     container.classList.remove('hidden');
@@ -2604,17 +2873,17 @@ const App = (function () {
 
     if (learnedList.length === 0) {
       container.innerHTML = `
-        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-8 text-center space-y-4 max-w-2xl mx-auto">
+        <div class="${t.card} rounded-2xl p-8 text-center space-y-4 max-w-2xl mx-auto">
           <div class="text-4xl">🧠</div>
-          <h2 class="text-xl sm:text-2xl font-extrabold text-white">Spaced Learning Queue is Empty</h2>
-          <p class="text-sm text-slate-300 leading-relaxed">
+          <h2 class="text-xl sm:text-2xl font-extrabold ${t.textHeading}">Spaced Learning Queue is Empty</h2>
+          <p class="text-sm ${t.textMuted} leading-relaxed">
             Spaced Learning builds adaptive review sessions from topics you have already studied—automatically bringing back formulas right before you forget them, and prioritizing any topic where you miss questions.
           </p>
           <div class="pt-2 flex flex-wrap justify-center gap-3">
             <button onclick="App.selectTopicById('0.1', true); App.switchTab('practice');" class="px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm rounded-xl shadow transition">
               ▶ Start with Topic 0.1 Practice
             </button>
-            <button onclick="App.showTopicList()" class="px-5 py-3 bg-slate-900 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm rounded-xl border border-slate-700 transition">
+            <button onclick="App.showTopicList()" class="px-5 py-3 ${t.btnSecondary} font-bold text-xs sm:text-sm rounded-xl transition">
               📚 Browse Curriculum
             </button>
           </div>
@@ -2623,16 +2892,20 @@ const App = (function () {
       return;
     }
 
+    const dueColor = dueCount > 0
+      ? (light ? 'text-amber-600' : 'text-amber-400')
+      : (light ? 'text-emerald-600' : 'text-emerald-400');
+
     container.innerHTML = `
       <div class="space-y-6">
-        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 sm:p-6 space-y-5">
+        <div class="${t.card} rounded-2xl p-5 sm:p-6 space-y-5">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div class="flex items-center gap-2">
-                <span class="text-xs font-bold uppercase tracking-wider text-indigo-400">Adaptive Retention Engine</span>
+                <span class="text-xs font-bold uppercase tracking-wider ${t.textAccent}">Adaptive Retention Engine</span>
               </div>
-              <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-0.5">🧠 Spaced Learning & Memory Retention</h2>
-              <p class="text-xs sm:text-sm text-slate-300 mt-1">
+              <h2 class="text-xl sm:text-2xl font-extrabold ${t.textHeading} mt-0.5">🧠 Spaced Learning & Memory Retention</h2>
+              <p class="text-xs sm:text-sm ${t.textMuted} mt-1">
                 Prioritizes your weakest and overdue topics first. Failing a question lowers that topic's mastery bar and schedules it for immediate re-testing.
               </p>
             </div>
@@ -2641,60 +2914,56 @@ const App = (function () {
             </button>
           </div>
 
-          <div class="grid grid-cols-3 gap-3 pt-3 border-t border-slate-700/80 text-center">
-            <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-800">
-              <div class="text-lg sm:text-2xl font-black text-white">${learnedList.length}</div>
-              <div class="text-[11px] text-slate-400">Topics Learned</div>
+          <div class="grid grid-cols-3 gap-3 pt-3 border-t ${t.divider} text-center">
+            <div class="${t.metricBox}">
+              <div class="text-lg sm:text-2xl font-black ${t.textHeading}">${learnedList.length}</div>
+              <div class="text-[11px] ${t.textSubtle}">Topics Learned</div>
             </div>
-            <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-800">
-              <div class="text-lg sm:text-2xl font-black ${dueCount > 0 ? 'text-amber-400' : 'text-emerald-400'}">${dueCount}</div>
-              <div class="text-[11px] text-slate-400">Due for Review</div>
+            <div class="${t.metricBox}">
+              <div class="text-lg sm:text-2xl font-black ${dueColor}">${dueCount}</div>
+              <div class="text-[11px] ${t.textSubtle}">Due for Review</div>
             </div>
-            <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-800">
-              <div class="text-lg sm:text-2xl font-black text-indigo-400">${avgMastery}%</div>
-              <div class="text-[11px] text-slate-400">Avg. Knowledge</div>
+            <div class="${t.metricBox}">
+              <div class="text-lg sm:text-2xl font-black ${t.textAccent}">${avgMastery}%</div>
+              <div class="text-[11px] ${t.textSubtle}">Avg. Knowledge</div>
             </div>
           </div>
         </div>
 
-        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 space-y-4">
+        <div class="${t.card} rounded-2xl p-5 space-y-4">
           <div class="flex justify-between items-center">
-            <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-300">Spaced Repetition Priority Queue</h3>
-            <span class="text-xs text-slate-400">Sorted by urgency & retention decay</span>
+            <h3 class="text-sm font-extrabold uppercase tracking-wider ${t.textMuted}">Spaced Repetition Priority Queue</h3>
+            <span class="text-xs ${t.textSubtle}">Sorted by urgency & retention decay</span>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2">
             ${learnedList.map((item) => {
               const { topic, stats, isDue } = item;
-              const pal = getModulePalette(topic.moduleId);
-              const cardBorder = isModuleTheme()
-                ? `${pal.border} ${pal.topStripe}`
-                : (isDue ? 'border-amber-500/40' : 'border-slate-700/80');
+              const cardBorder = isDue
+                ? (light ? 'border-amber-400' : 'border-amber-500/40')
+                : (light ? 'border-slate-200' : 'border-slate-700/80');
 
               const nextText = isDue
-                ? `<span class="text-amber-300 font-bold">⏰ Due for Review Now</span>`
-                : `<span class="text-slate-400">Next review in ${stats.intervalDays}d</span>`;
+                ? `<span class="${light ? 'text-amber-700' : 'text-amber-300'} font-bold">⏰ Due for Review Now</span>`
+                : `<span class="${t.textSubtle}">Next review in ${stats.intervalDays}d</span>`;
 
               return `
-                <div class="bg-slate-900/95 border ${cardBorder} rounded-xl p-4 flex flex-col justify-between space-y-3">
+                <div class="${t.cardSub} border ${cardBorder} rounded-xl p-4 flex flex-col justify-between space-y-3">
                   <div class="space-y-1">
                     <div class="flex justify-between items-center gap-2">
-                      <div class="flex items-center gap-1.5">
-                        ${isModuleTheme() ? `<span class="text-[10px] px-2 py-0.5 rounded font-mono font-bold ${pal.pill}">${topic.moduleId}</span>` : ''}
-                        <span class="text-[10px] px-2 py-0.5 rounded font-bold uppercase ${topic.badgeClass}">${topic.levelCode} • Topic ${topic.id}</span>
-                      </div>
-                      <span class="text-[11px] font-mono text-slate-400">Streak: ${stats.streak}</span>
+                      <span class="text-[10px] px-2 py-0.5 rounded font-bold uppercase ${topic.badgeClass}">${topic.levelCode} • Topic ${topic.id}</span>
+                      <span class="text-[11px] font-mono ${t.textSubtle}">Streak: ${stats.streak}</span>
                     </div>
-                    <h4 class="font-bold text-sm text-slate-100">${topic.title.replace(/^[0-9.]+\s*/, '')}</h4>
+                    <h4 class="font-bold text-sm ${t.textBody}">${topic.title.replace(/^[0-9.]+\s*/, '')}</h4>
                   </div>
 
                   <div class="space-y-2.5">
                     ${renderMasteryBar(topic.id, true)}
-                    <div class="flex justify-between items-center text-[11px] pt-1 border-t border-slate-800">
+                    <div class="flex justify-between items-center text-[11px] pt-1 border-t ${t.divider}">
                       ${nextText}
                       <div class="flex gap-2">
-                        <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('lesson');" class="text-slate-400 hover:text-white font-semibold">Lesson</button>
-                        <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('practice');" class="${pal.accentText} hover:underline font-bold">Drill →</button>
+                        <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('lesson');" class="${t.textSubtle} hover:${t.textHeading} font-semibold">Lesson</button>
+                        <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('practice');" class="${t.textAccent} hover:underline font-bold">Drill →</button>
                       </div>
                     </div>
                   </div>
@@ -2764,6 +3033,8 @@ const App = (function () {
     if (!confirmAbandonExam()) return;
     hideAllViews();
 
+    const t = getThemeTokens();
+    const light = isLightTheme();
     const container = document.getElementById('view-exam');
     if (!container) return;
     container.classList.remove('hidden');
@@ -2771,67 +3042,71 @@ const App = (function () {
     const l3Mods = CurriculumModule.modules.filter(m => m.levelCode === 'L3');
     const l4Mods = CurriculumModule.modules.filter(m => m.levelCode === 'L4');
 
+    const simBadge = light
+      ? 'text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200'
+      : 'text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/40';
+
     container.innerHTML = `
       <div class="max-w-3xl mx-auto space-y-6">
-        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 sm:p-7 space-y-6 shadow-xl">
-          <div class="border-b border-slate-700 pb-4 space-y-1.5">
+        <div class="${t.card} rounded-2xl p-5 sm:p-7 space-y-6">
+          <div class="border-b ${t.divider} pb-4 space-y-1.5">
             <div class="flex items-center gap-2">
-              <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/40">Exam Simulation</span>
-              <span class="text-xs text-slate-400 font-mono">20 Open-Answer Questions • 60 Minutes</span>
+              <span class="${simBadge}">Exam Simulation</span>
+              <span class="text-xs ${t.textSubtle} font-mono">20 Open-Answer Questions • 60 Minutes</span>
             </div>
-            <h2 class="text-xl sm:text-2xl font-black text-white">📝 Timed Engineering Maths Mock Exam</h2>
-            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            <h2 class="text-xl sm:text-2xl font-black ${t.textHeading}">📝 Timed Engineering Maths Mock Exam</h2>
+            <p class="text-xs sm:text-sm ${t.textMuted} leading-relaxed">
               Work out every answer and enter it using the structured mathematical equation editor—no multiple-choice hints. Solutions are withheld until final submission, navigation outside the exam is locked, and attempted questions automatically update your Mastery & Spaced Learning profile.
             </p>
           </div>
 
           <!-- Level Selection -->
           <div class="space-y-3">
-            <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-300">1. Choose Exam Paper Level:</label>
+            <label class="block text-xs font-extrabold uppercase tracking-wider ${t.textMuted}">1. Choose Exam Paper Level:</label>
             <div class="grid gap-3 sm:grid-cols-3">
-              <button type="button" id="exam-opt-L3" onclick="App.selectExamLevel('L3')" class="text-left p-4 rounded-xl border border-slate-700 bg-slate-900/90 hover:border-blue-400 transition space-y-1.5">
-                <div class="text-xs font-black text-blue-400 uppercase">🔵 Level 3 Bridging</div>
-                <div class="text-sm font-bold text-white">L3E-B1 Paper</div>
-                <div class="text-[11px] text-slate-400">${l3Mods.length} Modules • Algebra, Trig, Logs & AC Basics</div>
+              <button type="button" id="exam-opt-L3" onclick="App.selectExamLevel('L3')" class="text-left p-4 rounded-xl ${t.examOptUnselected}">
+                <div class="text-xs font-black ${light ? 'text-blue-600' : 'text-blue-400'} uppercase">🔵 Level 3 Bridging</div>
+                <div class="text-sm font-bold ${t.textHeading}">L3E-B1 Paper</div>
+                <div class="text-[11px] ${t.textSubtle}">${l3Mods.length} Modules • Algebra, Trig, Logs & AC Basics</div>
               </button>
 
-              <button type="button" id="exam-opt-L4" onclick="App.selectExamLevel('L4')" class="text-left p-4 rounded-xl border-2 border-purple-500 bg-purple-950/25 transition space-y-1.5 shadow-md">
-                <div class="text-xs font-black text-purple-400 uppercase">🟣 Level 4 HNC</div>
-                <div class="text-sm font-bold text-white">HNC Electrical Paper</div>
-                <div class="text-[11px] text-slate-400">${l4Mods.length} Modules • Complex AC, Calculus, Laplace & Fourier</div>
+              <button type="button" id="exam-opt-L4" onclick="App.selectExamLevel('L4')" class="text-left p-4 rounded-xl ${t.examOptSelected}">
+                <div class="text-xs font-black ${light ? 'text-purple-600' : 'text-purple-400'} uppercase">🟣 Level 4 HNC</div>
+                <div class="text-sm font-bold ${t.textHeading}">HNC Electrical Paper</div>
+                <div class="text-[11px] ${t.textSubtle}">${l4Mods.length} Modules • Complex AC, Calculus, Laplace & Fourier</div>
               </button>
 
-              <button type="button" id="exam-opt-mixed" onclick="App.selectExamLevel('mixed')" class="text-left p-4 rounded-xl border border-slate-700 bg-slate-900/90 hover:border-amber-400 transition space-y-1.5">
-                <div class="text-xs font-black text-amber-400 uppercase">⚡ Mixed Paper</div>
-                <div class="text-sm font-bold text-white">Full L3 + L4 Syllabus</div>
-                <div class="text-[11px] text-slate-400">All ${CurriculumModule.modules.length} Modules Combined</div>
+              <button type="button" id="exam-opt-mixed" onclick="App.selectExamLevel('mixed')" class="text-left p-4 rounded-xl ${t.examOptUnselected}">
+                <div class="text-xs font-black ${light ? 'text-amber-600' : 'text-amber-400'} uppercase">⚡ Mixed Paper</div>
+                <div class="text-sm font-bold ${t.textHeading}">Full L3 + L4 Syllabus</div>
+                <div class="text-[11px] ${t.textSubtle}">All ${CurriculumModule.modules.length} Modules Combined</div>
               </button>
             </div>
           </div>
 
           <!-- Exam Rules Summary -->
-          <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 grid gap-2.5 sm:grid-cols-2 text-xs text-slate-300">
+          <div class="${t.cardSub} rounded-xl p-4 grid gap-2.5 sm:grid-cols-2 text-xs ${t.textMuted}">
             <div class="flex items-start gap-2">
-              <span class="text-amber-400 font-bold">⏱️</span>
+              <span class="${light ? 'text-amber-600' : 'text-amber-400'} font-bold">⏱️</span>
               <span><strong>60:00 Countdown:</strong> Always visible at the top; auto-submits at 0:00.</span>
             </div>
             <div class="flex items-start gap-2">
-              <span class="text-indigo-400 font-bold">✏️</span>
+              <span class="${t.textAccent} font-bold">✏️</span>
               <span><strong>Visual Equation Editor:</strong> Build stacked fractions, roots, powers, or write by hand.</span>
             </div>
             <div class="flex items-start gap-2">
-              <span class="text-rose-400 font-bold">🔒</span>
+              <span class="${light ? 'text-rose-600' : 'text-rose-400'} font-bold">🔒</span>
               <span><strong>App Lock:</strong> Lessons & topic switching are locked until you submit or abandon.</span>
             </div>
             <div class="flex items-start gap-2">
-              <span class="text-emerald-400 font-bold">🧠</span>
+              <span class="${light ? 'text-emerald-600' : 'text-emerald-400'} font-bold">🧠</span>
               <span><strong>Spaced Sync:</strong> Weak topics from your exam feed straight into Spaced Learning.</span>
             </div>
           </div>
 
           <!-- Start / Cancel Actions -->
           <div class="pt-2 flex flex-col sm:flex-row justify-between items-center gap-3">
-            <button type="button" onclick="App.showTopicList()" class="w-full sm:w-auto px-4 py-2.5 bg-slate-900 hover:bg-slate-700 text-slate-300 text-xs font-bold rounded-xl border border-slate-700 transition">
+            <button type="button" onclick="App.showTopicList()" class="w-full sm:w-auto px-4 py-2.5 ${t.btnSecondary} text-xs font-bold rounded-xl transition">
               ← Back to Curriculum
             </button>
             <button type="button" onclick="App.startMockExam()" class="w-full sm:w-auto px-7 py-3.5 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow-lg transition">
@@ -2847,16 +3122,13 @@ const App = (function () {
 
   function selectExamLevel(level) {
     examState.level = level;
-    const styles = {
-      L3: 'text-left p-4 rounded-xl border-2 border-blue-500 bg-blue-950/25 transition space-y-1.5 shadow-md',
-      L4: 'text-left p-4 rounded-xl border-2 border-purple-500 bg-purple-950/25 transition space-y-1.5 shadow-md',
-      mixed: 'text-left p-4 rounded-xl border-2 border-amber-500 bg-amber-950/25 transition space-y-1.5 shadow-md'
-    };
-    const unselected = 'text-left p-4 rounded-xl border border-slate-700 bg-slate-900/90 hover:border-slate-500 transition space-y-1.5';
+    const t = getThemeTokens();
+    const selected = `text-left p-4 rounded-xl ${t.examOptSelected}`;
+    const unselected = `text-left p-4 rounded-xl ${t.examOptUnselected}`;
 
     ['L3', 'L4', 'mixed'].forEach(code => {
       const el = document.getElementById(`exam-opt-${code}`);
-      if (el) el.className = (code === level) ? styles[code] : unselected;
+      if (el) el.className = (code === level) ? selected : unselected;
     });
   }
 
@@ -2928,6 +3200,7 @@ const App = (function () {
     setExamHeaderLockUI(true);
     hideAllViews();
 
+    const t = getThemeTokens();
     const container = document.getElementById('view-exam');
     if (!container) return;
     container.classList.remove('hidden');
@@ -2939,46 +3212,45 @@ const App = (function () {
     container.innerHTML = `
       <div class="space-y-4">
         <!-- ALWAYS-VISIBLE EXAM HUD & TIMER BAR -->
-        <div class="bg-[#1b2637] border border-rose-500/40 rounded-2xl p-3.5 sm:p-4 shadow-xl sticky top-[68px] z-30 space-y-3">
+        <div class="${t.examHud}">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <span class="text-[10px] px-2.5 py-1 rounded font-black uppercase tracking-wider bg-rose-600 text-white">${levelBadgeText}</span>
-              <span id="exam-answered-count" class="text-xs font-bold text-slate-300 font-mono">Answered: 0 / ${EXAM_QUESTION_COUNT}</span>
+              <span id="exam-answered-count" class="text-xs font-bold ${t.textMuted} font-mono">Answered: 0 / ${EXAM_QUESTION_COUNT}</span>
             </div>
 
             <div class="flex items-center gap-2">
-              <div id="exam-timer-box" class="bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5">
+              <div id="exam-timer-box" class="${t.examTimerNormal}">
                 <span>⏱️</span>
                 <span id="exam-timer-display">60:00</span>
               </div>
               <button type="button" onclick="App.confirmSubmitExam()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shadow transition">
                 Submit Exam
               </button>
-              <button type="button" onclick="App.abandonExamToDirectory()" class="bg-slate-900 hover:bg-red-950 text-slate-400 hover:text-red-300 text-xs font-semibold px-2.5 py-2 rounded-lg border border-slate-700 transition" title="Abandon Exam">
+              <button type="button" onclick="App.abandonExamToDirectory()" class="${t.btnSecondary} text-xs font-semibold px-2.5 py-2 rounded-lg transition" title="Abandon Exam">
                 ✕
               </button>
             </div>
           </div>
 
           <!-- 20-QUESTION NAVIGATOR STRIP -->
-          <div id="exam-nav-grid" class="grid grid-cols-10 sm:grid-cols-20 gap-1 pt-2 border-t border-slate-800"></div>
+          <div id="exam-nav-grid" class="grid grid-cols-10 sm:grid-cols-20 gap-1 pt-2 border-t ${t.divider}"></div>
         </div>
 
         <!-- ACTIVE EXAM QUESTION CARD -->
-        <div id="exam-question-card" class="bg-[#1b2637] p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5 shadow-lg">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-3">
+        <div id="exam-question-card" class="${t.card} p-4 sm:p-6 rounded-2xl space-y-5 transition-colors">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b ${t.divider} pb-3">
             <div class="flex flex-wrap items-center gap-2">
-              <span id="exam-module-pill" class="hidden"></span>
               <span id="exam-level-badge" class="text-[10px] px-2 py-0.5 rounded font-bold uppercase"></span>
-              <span id="exam-step-indicator" class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Question 1 of ${EXAM_QUESTION_COUNT}</span>
+              <span id="exam-step-indicator" class="text-xs font-bold ${t.textAccent} uppercase tracking-wider">Question 1 of ${EXAM_QUESTION_COUNT}</span>
             </div>
-            <span id="exam-topic-title" class="text-xs text-slate-300 font-medium"></span>
+            <span id="exam-topic-title" class="text-xs ${t.textMuted} font-medium"></span>
           </div>
 
           <!-- Question Prompt + Dynamic Visualiser -->
           <div id="exam-prompt-row" class="grid grid-cols-1 gap-4 items-stretch">
-            <div id="exam-prompt-box" class="bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 flex items-center">
-              <div id="exam-question" class="text-base sm:text-lg font-semibold text-slate-100 leading-relaxed w-full"></div>
+            <div id="exam-prompt-box" class="${t.cardSub} p-4 rounded-xl flex items-center">
+              <div id="exam-question" class="text-base sm:text-lg font-semibold ${t.textBody} leading-relaxed w-full"></div>
             </div>
             <div id="exam-visualiser-slot" class="hidden"></div>
           </div>
@@ -2987,11 +3259,11 @@ const App = (function () {
           <div id="exam-scratchpad-slot"></div>
 
           <!-- STRUCTURED MATHLIVE EQUATION EDITOR CONTAINER (No correctness feedback during exam) -->
-          <div id="exam-open-answer-container" class="bg-slate-900/95 p-4 sm:p-5 rounded-xl border border-indigo-500/40 space-y-3.5"></div>
+          <div id="exam-open-answer-container" class="${t.openInputBox}"></div>
 
           <!-- Previous / Next / Submit Footer -->
-          <div class="flex flex-wrap justify-between items-center gap-3 pt-3 border-t border-slate-800">
-            <button type="button" id="exam-prev-btn" onclick="App.goToExamQuestion(App.getExamIndex() - 1)" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 transition">
+          <div class="flex flex-wrap justify-between items-center gap-3 pt-3 border-t ${t.divider}">
+            <button type="button" id="exam-prev-btn" onclick="App.goToExamQuestion(App.getExamIndex() - 1)" class="px-4 py-2.5 ${t.btnSecondary} disabled:opacity-40 font-bold text-xs rounded-xl transition">
               ← Previous Question
             </button>
             <div class="flex items-center gap-2">
@@ -3058,15 +3330,16 @@ const App = (function () {
     const box = document.getElementById('exam-timer-box');
     if (!display) return;
 
+    const t = getThemeTokens();
     display.innerText = formatTimer(examState.remainingSeconds);
 
     if (box) {
       if (examState.remainingSeconds <= 120) {
-        box.className = "bg-red-950 border border-red-500 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-red-300 flex items-center gap-1.5 animate-pulse";
+        box.className = t.examTimerCrit;
       } else if (examState.remainingSeconds <= 600) {
-        box.className = "bg-amber-950/80 border border-amber-500/60 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5";
+        box.className = t.examTimerWarn;
       } else {
-        box.className = "bg-slate-950 border border-slate-700 px-3 py-1.5 rounded-lg font-mono text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5";
+        box.className = t.examTimerNormal;
       }
     }
   }
@@ -3076,6 +3349,7 @@ const App = (function () {
     const countEl = document.getElementById('exam-answered-count');
     if (!navGrid) return;
 
+    const t = getThemeTokens();
     const answeredCount = examState.questions.filter(q => q.isAnswered).length;
     if (countEl) {
       countEl.innerText = `Answered: ${answeredCount} / ${EXAM_QUESTION_COUNT}`;
@@ -3087,13 +3361,13 @@ const App = (function () {
 
       let btnClass = 'h-7 rounded text-[11px] font-mono font-bold transition flex items-center justify-center ';
       if (isCurrent && isAnswered) {
-        btnClass += 'bg-indigo-600 text-white ring-2 ring-white shadow';
+        btnClass += t.examNavCurrentAnswered;
       } else if (isCurrent) {
-        btnClass += 'bg-slate-800 text-white ring-2 ring-indigo-400';
+        btnClass += t.examNavCurrent;
       } else if (isAnswered) {
-        btnClass += 'bg-indigo-950/90 text-indigo-200 border border-indigo-500/60 hover:bg-indigo-900';
+        btnClass += t.examNavAnswered;
       } else {
-        btnClass += 'bg-slate-900 text-slate-400 border border-slate-800 hover:border-slate-600';
+        btnClass += t.examNavIdle;
       }
 
       return `<button type="button" onclick="App.goToExamQuestion(${idx})" class="${btnClass}">${idx + 1}</button>`;
@@ -3196,25 +3470,12 @@ const App = (function () {
     const q = examState.questions[idx];
     if (!q) return;
 
+    const t = getThemeTokens();
     mountScratchpad('exam-scratchpad-slot');
 
-    const pal = getModulePalette(q.moduleId);
     const card = document.getElementById('exam-question-card');
     if (card) {
-      card.className = isModuleTheme()
-        ? `bg-[#1b2637] p-4 sm:p-6 rounded-2xl border ${pal.border} ${pal.topStripe} space-y-5 shadow-lg transition-colors`
-        : `bg-[#1b2637] p-4 sm:p-6 rounded-2xl border border-slate-700 space-y-5 shadow-lg`;
-    }
-
-    const modPill = document.getElementById('exam-module-pill');
-    if (modPill) {
-      if (isModuleTheme()) {
-        modPill.innerText = `${q.moduleId} • ${q.moduleTitle.replace(/^Module \d+:\s*/, '')}`;
-        modPill.className = `text-[10px] px-2.5 py-0.5 rounded font-bold ${pal.pill}`;
-        modPill.classList.remove('hidden');
-      } else {
-        modPill.classList.add('hidden');
-      }
+      card.className = `${t.card} p-4 sm:p-6 rounded-2xl space-y-5 transition-colors`;
     }
 
     const levelBadge = document.getElementById('exam-level-badge');
@@ -3224,13 +3485,22 @@ const App = (function () {
     }
 
     const stepEl = document.getElementById('exam-step-indicator');
-    if (stepEl) stepEl.innerText = `Question ${idx + 1} of ${EXAM_QUESTION_COUNT}`;
+    if (stepEl) {
+      stepEl.className = `text-xs font-bold ${t.textAccent} uppercase tracking-wider`;
+      stepEl.innerText = `Question ${idx + 1} of ${EXAM_QUESTION_COUNT}`;
+    }
 
     const topicEl = document.getElementById('exam-topic-title');
-    if (topicEl) topicEl.innerText = q.topicTitle;
+    if (topicEl) {
+      topicEl.className = `text-xs ${t.textMuted} font-medium`;
+      topicEl.innerText = q.topicTitle;
+    }
 
     const qEl = document.getElementById('exam-question');
-    if (qEl) qEl.innerHTML = q.question;
+    if (qEl) {
+      qEl.className = `text-base sm:text-lg font-semibold ${t.textBody} leading-relaxed w-full`;
+      qEl.innerHTML = q.question;
+    }
 
     // Render SVG diagram alongside question if applicable
     const examPromptRow = document.getElementById('exam-prompt-row');
@@ -3244,11 +3514,11 @@ const App = (function () {
     if (examPromptRow && examPromptBox && examVisSlot) {
       if (hasExamDiagram) {
         examPromptRow.className = 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch';
-        examPromptBox.className = 'lg:col-span-7 bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 flex items-center';
+        examPromptBox.className = `lg:col-span-7 ${t.cardSub} p-4 rounded-xl flex items-center`;
         examVisSlot.className = 'lg:col-span-5';
       } else {
         examPromptRow.className = 'grid grid-cols-1 gap-4 items-stretch';
-        examPromptBox.className = 'bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 flex items-center';
+        examPromptBox.className = `${t.cardSub} p-4 rounded-xl flex items-center`;
         examVisSlot.className = 'hidden';
       }
     }
@@ -3256,6 +3526,7 @@ const App = (function () {
     // Render Open Answer MathLive Input (NO correctness feedback during exam)
     const openAnsBox = document.getElementById('exam-open-answer-container');
     if (openAnsBox) {
+      openAnsBox.className = t.openInputBox;
       const defaultFieldId = getDefaultFieldIdForSpec('exam-ans', q.answerSpec);
       openAnsBox.innerHTML = buildOpenInputHTML(q.answerSpec, 'exam-ans', q.userDraft, true);
       MathInputComponent.bindFields(openAnsBox, 'exam-ans', defaultFieldId, true);
@@ -3269,7 +3540,10 @@ const App = (function () {
     const nextBtn = document.getElementById('exam-next-btn');
     const finishBtn = document.getElementById('exam-finish-btn');
 
-    if (prevBtn) prevBtn.disabled = idx === 0;
+    if (prevBtn) {
+      prevBtn.className = `px-4 py-2.5 ${t.btnSecondary} disabled:opacity-40 font-bold text-xs rounded-xl transition`;
+      prevBtn.disabled = idx === 0;
+    }
     if (idx === EXAM_QUESTION_COUNT - 1) {
       nextBtn?.classList.add('hidden');
       finishBtn?.classList.remove('hidden');
@@ -3323,6 +3597,9 @@ const App = (function () {
     }
     mountScratchpad('practice-scratchpad-slot');
 
+    const t = getThemeTokens();
+    const light = isLightTheme();
+
     const timeTakenSec = Math.max(1, EXAM_DURATION_SEC - Math.max(0, examState.remainingSeconds));
     const minsTaken = Math.floor(timeTakenSec / 60);
     const secsTaken = timeTakenSec % 60;
@@ -3363,16 +3640,24 @@ const App = (function () {
 
     const pct = Math.round((totalCorrect / EXAM_QUESTION_COUNT) * 100);
     let gradeLabel = 'Refer (<50%)';
-    let gradeColor = 'text-rose-400 border-rose-500/40 bg-rose-950/40';
+    let gradeColor = light
+      ? 'text-rose-700 border-rose-300 bg-rose-50'
+      : 'text-rose-400 border-rose-500/40 bg-rose-950/40';
     if (pct >= 80) {
       gradeLabel = 'Distinction (≥80%)';
-      gradeColor = 'text-emerald-400 border-emerald-500/40 bg-emerald-950/40';
+      gradeColor = light
+        ? 'text-emerald-700 border-emerald-300 bg-emerald-50'
+        : 'text-emerald-400 border-emerald-500/40 bg-emerald-950/40';
     } else if (pct >= 65) {
       gradeLabel = 'Merit (65–79%)';
-      gradeColor = 'text-sky-400 border-sky-500/40 bg-sky-950/40';
+      gradeColor = light
+        ? 'text-sky-700 border-sky-300 bg-sky-50'
+        : 'text-sky-400 border-sky-500/40 bg-sky-950/40';
     } else if (pct >= 50) {
       gradeLabel = 'Pass (50–64%)';
-      gradeColor = 'text-amber-300 border-amber-500/40 bg-amber-950/40';
+      gradeColor = light
+        ? 'text-amber-800 border-amber-300 bg-amber-50'
+        : 'text-amber-300 border-amber-500/40 bg-amber-950/40';
     }
 
     const moduleBreakdown = Object.values(moduleMap)
@@ -3385,18 +3670,26 @@ const App = (function () {
     if (!container) return;
     container.classList.remove('hidden');
 
+    const weakCalloutBox = light
+      ? 'bg-rose-50 border border-rose-200 rounded-xl p-4 space-y-2.5'
+      : 'bg-rose-950/30 border border-rose-500/40 rounded-xl p-4 space-y-2.5';
+
+    const strongCalloutBox = light
+      ? 'bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-800 font-semibold'
+      : 'bg-emerald-950/30 border border-emerald-500/40 rounded-xl p-3.5 text-xs text-emerald-300 font-semibold';
+
     container.innerHTML = `
       <div class="space-y-6">
         <!-- RESULTS SUMMARY HEADER -->
-        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 sm:p-7 space-y-5 shadow-xl">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-700 pb-4">
+        <div class="${t.card} rounded-2xl p-5 sm:p-7 space-y-5">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b ${t.divider} pb-4">
             <div class="space-y-1">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider border ${gradeColor}">${gradeLabel}</span>
-                ${isAutoSubmit ? `<span class="text-[10px] px-2 py-0.5 rounded font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">⏱️ Auto-Submitted at 00:00</span>` : ''}
+                ${isAutoSubmit ? `<span class="text-[10px] px-2 py-0.5 rounded font-bold ${light ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'}">⏱️ Auto-Submitted at 00:00</span>` : ''}
               </div>
-              <h2 class="text-xl sm:text-2xl font-black text-white">📊 Mock Exam Results & Diagnostic Breakdown</h2>
-              <p class="text-xs text-slate-300">
+              <h2 class="text-xl sm:text-2xl font-black ${t.textHeading}">📊 Mock Exam Results & Diagnostic Breakdown</h2>
+              <p class="text-xs ${t.textMuted}">
                 ${totalAttemptedInExam} attempted question${totalAttemptedInExam === 1 ? '' : 's'} synced to your Mastery & Spaced Learning queue.
               </p>
             </div>
@@ -3408,7 +3701,7 @@ const App = (function () {
               <button type="button" onclick="App.showMockExamSetup()" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl transition">
                 🔄 New Mock Exam
               </button>
-              <button type="button" onclick="App.showTopicList()" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700 transition">
+              <button type="button" onclick="App.showTopicList()" class="px-4 py-2.5 ${t.btnSecondary} font-bold text-xs rounded-xl transition">
                 📚 Curriculum
               </button>
             </div>
@@ -3416,56 +3709,55 @@ const App = (function () {
 
           <!-- TOP SCORE METRICS -->
           <div class="grid grid-cols-3 gap-3 text-center">
-            <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
-              <div class="text-xl sm:text-3xl font-black text-white">${totalCorrect} / ${EXAM_QUESTION_COUNT}</div>
-              <div class="text-[11px] text-slate-400 mt-0.5">Total Score</div>
+            <div class="${t.metricBox}">
+              <div class="text-xl sm:text-3xl font-black ${t.textHeading}">${totalCorrect} / ${EXAM_QUESTION_COUNT}</div>
+              <div class="text-[11px] ${t.textSubtle} mt-0.5">Total Score</div>
             </div>
-            <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
-              <div class="text-xl sm:text-3xl font-black ${pct >= 50 ? 'text-emerald-400' : 'text-rose-400'}">${pct}%</div>
-              <div class="text-[11px] text-slate-400 mt-0.5">Percentage</div>
+            <div class="${t.metricBox}">
+              <div class="text-xl sm:text-3xl font-black ${pct >= 50 ? (light ? 'text-emerald-600' : 'text-emerald-400') : (light ? 'text-rose-600' : 'text-rose-400')}">${pct}%</div>
+              <div class="text-[11px] ${t.textSubtle} mt-0.5">Percentage</div>
             </div>
-            <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
-              <div class="text-xl sm:text-3xl font-black text-indigo-400">${minsTaken}m ${String(secsTaken).padStart(2, '0')}s</div>
-              <div class="text-[11px] text-slate-400 mt-0.5">Time Taken</div>
+            <div class="${t.metricBox}">
+              <div class="text-xl sm:text-3xl font-black ${t.textAccent}">${minsTaken}m ${String(secsTaken).padStart(2, '0')}s</div>
+              <div class="text-[11px] ${t.textSubtle} mt-0.5">Time Taken</div>
             </div>
           </div>
 
           <!-- WEAKEST MODULES CALLOUT -->
           ${weakestModules.length > 0 ? `
-            <div class="bg-rose-950/30 border border-rose-500/40 rounded-xl p-4 space-y-2.5">
-              <div class="text-xs font-extrabold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+            <div class="${weakCalloutBox}">
+              <div class="text-xs font-extrabold uppercase tracking-wider ${light ? 'text-rose-700' : 'text-rose-300'} flex items-center gap-1.5">
                 <span>⚠️</span>
                 <span>Weakest Modules (Priority Revision Areas)</span>
               </div>
               <div class="flex flex-wrap gap-2">
                 ${weakestModules.map(wm => `
-                  <button type="button" onclick="App.selectTopicById('${wm.sampleTopicId}', true)" class="text-left bg-slate-900/90 hover:bg-slate-800 border border-rose-500/40 rounded-lg px-3 py-2 text-xs transition">
-                    <span class="font-bold text-white">${wm.moduleId}: ${wm.moduleTitle.replace(/^Module \d+:\s*/, '')}</span>
-                    <span class="ml-1.5 font-mono font-bold text-rose-400">(${wm.correct}/${wm.total} • ${wm.pct}%)</span>
+                  <button type="button" onclick="App.selectTopicById('${wm.sampleTopicId}', true)" class="text-left ${t.cardSub} hover:border-rose-400 rounded-lg px-3 py-2 text-xs transition">
+                    <span class="font-bold ${t.textHeading}">${wm.moduleId}: ${wm.moduleTitle.replace(/^Module \d+:\s*/, '')}</span>
+                    <span class="ml-1.5 font-mono font-bold ${light ? 'text-rose-600' : 'text-rose-400'}">(${wm.correct}/${wm.total} • ${wm.pct}%)</span>
                   </button>
                 `).join('')}
               </div>
             </div>
           ` : `
-            <div class="bg-emerald-950/30 border border-emerald-500/40 rounded-xl p-3.5 text-xs text-emerald-300 font-semibold">
+            <div class="${strongCalloutBox}">
               🎉 Strong performance across all tested modules (≥70% in every module).
             </div>
           `}
 
           <!-- PER-MODULE BREAKDOWN -->
           <div class="space-y-2.5">
-            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-300">Per-Module Performance Breakdown</h3>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider ${t.textMuted}">Per-Module Performance Breakdown</h3>
             <div class="grid gap-2.5 sm:grid-cols-2">
               ${moduleBreakdown.map(m => {
-                const pal = getModulePalette(m.moduleId);
-                const barColor = m.pct >= 80 ? 'bg-emerald-400' : (m.pct >= 50 ? 'bg-amber-400' : 'bg-rose-500');
+                const barColor = m.pct >= 80 ? 'bg-emerald-500' : (m.pct >= 50 ? 'bg-amber-500' : 'bg-rose-500');
                 return `
-                  <div class="bg-slate-900/90 border ${isModuleTheme() ? pal.border : 'border-slate-800'} rounded-xl p-3 space-y-2">
+                  <div class="${t.cardSub} rounded-xl p-3 space-y-2">
                     <div class="flex justify-between items-center gap-2 text-xs">
-                      <span class="font-bold text-slate-100 truncate">${m.moduleId}: ${m.moduleTitle.replace(/^Module \d+:\s*/, '')}</span>
-                      <span class="font-mono font-bold text-slate-300 shrink-0">${m.correct}/${m.total} (${m.pct}%)</span>
+                      <span class="font-bold ${t.textBody} truncate">${m.moduleId}: ${m.moduleTitle.replace(/^Module \d+:\s*/, '')}</span>
+                      <span class="font-mono font-bold ${t.textMuted} shrink-0">${m.correct}/${m.total} (${m.pct}%)</span>
                     </div>
-                    <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                    <div class="${t.masteryTrack}">
                       <div class="h-full ${barColor} rounded-full" style="width: ${m.pct}%"></div>
                     </div>
                   </div>
@@ -3476,13 +3768,13 @@ const App = (function () {
         </div>
 
         <!-- PER-QUESTION FULL REVIEW -->
-        <div class="bg-[#1b2637] border border-slate-700 rounded-2xl p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-3">
-            <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-200">Full Per-Question Review & Worked Explanations</h3>
+        <div class="${t.card} rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b ${t.divider} pb-3">
+            <h3 class="text-sm font-extrabold uppercase tracking-wider ${t.textBody}">Full Per-Question Review & Worked Explanations</h3>
             <div class="flex gap-1.5 text-xs">
               <button type="button" onclick="App.filterExamReview('all')" id="rev-filter-all" class="px-2.5 py-1 rounded-lg font-bold bg-indigo-600 text-white">All (${EXAM_QUESTION_COUNT})</button>
-              <button type="button" onclick="App.filterExamReview('wrong')" id="rev-filter-wrong" class="px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-rose-300 border border-slate-700">Missed / Blank (${EXAM_QUESTION_COUNT - totalCorrect})</button>
-              <button type="button" onclick="App.filterExamReview('correct')" id="rev-filter-correct" class="px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-emerald-300 border border-slate-700">Correct (${totalCorrect})</button>
+              <button type="button" onclick="App.filterExamReview('wrong')" id="rev-filter-wrong" class="px-2.5 py-1 rounded-lg font-bold ${t.btnSecondary}">Missed / Blank (${EXAM_QUESTION_COUNT - totalCorrect})</button>
+              <button type="button" onclick="App.filterExamReview('correct')" id="rev-filter-correct" class="px-2.5 py-1 rounded-lg font-bold ${t.btnSecondary}">Correct (${totalCorrect})</button>
             </div>
           </div>
 
@@ -3493,39 +3785,42 @@ const App = (function () {
               const correctDisplay = q.answerSpec ? q.answerSpec.correctDisplay : '';
 
               const statusTag = isCorrect
-                ? `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">✓ Correct</span>`
+                ? `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold ${light ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}">✓ Correct</span>`
                 : (wasAnswered
-                    ? `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">✗ Incorrect</span>`
-                    : `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold bg-slate-800 text-slate-300 border border-slate-600">— Unanswered</span>`);
+                    ? `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold ${light ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'}">✗ Incorrect</span>`
+                    : `<span class="text-[10px] px-2.5 py-0.5 rounded font-bold ${light ? 'bg-slate-200 text-slate-700 border border-slate-300' : 'bg-slate-800 text-slate-300 border border-slate-600'}">— Unanswered</span>`);
 
               const reviewStatusAttr = isCorrect ? 'correct' : 'wrong';
+              const userBoxClass = isCorrect
+                ? t.reviewUserCorrect
+                : (wasAnswered ? t.reviewUserWrong : t.reviewUserBlank);
 
               return `
-                <div data-review-status="${reviewStatusAttr}" class="bg-slate-900/95 border ${isCorrect ? 'border-emerald-500/30' : 'border-rose-500/40'} rounded-xl p-4 sm:p-5 space-y-3">
+                <div data-review-status="${reviewStatusAttr}" class="${isCorrect ? t.reviewCardCorrect : t.reviewCardWrong}">
                   <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-2">
-                      <span class="font-mono text-xs font-black text-indigo-400">Q${idx + 1}</span>
+                      <span class="font-mono text-xs font-black ${t.textAccent}">Q${idx + 1}</span>
                       <span class="text-[10px] px-2 py-0.5 rounded font-bold uppercase ${q.badgeClass}">${q.moduleId} • Topic ${q.topicId}</span>
-                      <span class="text-xs text-slate-400">${q.topicTitle.replace(/^[0-9.]+\s*/, '')}</span>
+                      <span class="text-xs ${t.textSubtle}">${q.topicTitle.replace(/^[0-9.]+\s*/, '')}</span>
                     </div>
                     ${statusTag}
                   </div>
 
-                  <div class="text-sm font-semibold text-slate-100 leading-relaxed">${q.question}</div>
+                  <div class="text-sm font-semibold ${t.textBody} leading-relaxed">${q.question}</div>
 
                   <div class="grid gap-2 sm:grid-cols-2 text-xs">
-                    <div class="p-3 rounded-lg border ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : (wasAnswered ? 'bg-rose-950/40 border-rose-500/40 text-rose-200' : 'bg-slate-950 border-slate-800 text-slate-400')}">
+                    <div class="${userBoxClass}">
                       <div class="font-bold uppercase text-[10px] opacity-80 mb-1">Your Answer:</div>
                       <div>${wasAnswered ? q.userAnswerDisplay : 'No answer entered'}</div>
                     </div>
-                    <div class="p-3 rounded-lg border bg-emerald-950/30 border-emerald-500/40 text-emerald-200">
+                    <div class="${t.reviewAnswerBox}">
                       <div class="font-bold uppercase text-[10px] opacity-80 mb-1">Correct Answer:</div>
                       <div>${correctDisplay}</div>
                     </div>
                   </div>
 
-                  <div class="bg-slate-950/90 border border-slate-800 rounded-lg p-3.5 text-xs sm:text-sm text-slate-200 space-y-1.5 leading-relaxed">
-                    <div class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Worked Solution:</div>
+                  <div class="${t.reviewSolutionBox}">
+                    <div class="text-[10px] font-bold uppercase tracking-wider ${light ? 'text-amber-700' : 'text-amber-400'}">Worked Solution:</div>
                     ${q.explanation}
                   </div>
                 </div>
@@ -3541,12 +3836,13 @@ const App = (function () {
   }
 
   function filterExamReview(filterType) {
+    const t = getThemeTokens();
     ['all', 'wrong', 'correct'].forEach(code => {
       const btn = document.getElementById(`rev-filter-${code}`);
       if (!btn) return;
       btn.className = (code === filterType)
         ? 'px-2.5 py-1 rounded-lg font-bold bg-indigo-600 text-white'
-        : 'px-2.5 py-1 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-700';
+        : `px-2.5 py-1 rounded-lg font-bold ${t.btnSecondary}`;
     });
 
     const cards = document.querySelectorAll('#exam-review-list [data-review-status]');
@@ -3577,6 +3873,7 @@ const App = (function () {
     currentQuestionAnswered = false;
     MathInputComponent.hideKeyboardIfOpen();
 
+    const t = getThemeTokens();
     const q = quizQuestions[currentQuizIndex];
     if (!q.answerSpec) {
       q.answerSpec = classifyQuestionAnswer(q);
@@ -3597,7 +3894,7 @@ const App = (function () {
     const titleEl = document.getElementById('quiz-topic-title');
     if (titleEl) {
       titleEl.innerHTML = quizMode === 'spaced'
-        ? `${topic.title} <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('lesson');" class="ml-2 text-indigo-400 hover:text-indigo-300 underline font-semibold">(Open Lesson)</button>`
+        ? `${topic.title} <button onclick="App.selectTopicById('${topic.id}', true); App.switchTab('lesson');" class="ml-2 ${t.textAccent} hover:underline font-semibold">(Open Lesson)</button>`
         : topic.title;
     }
 
@@ -3620,7 +3917,7 @@ const App = (function () {
     const bannerEl = document.getElementById('quiz-unit-banner-text');
     if (bannerEl) {
       const reasonTag = (quizMode === 'spaced' && q.spacedReason)
-        ? `<div class="text-[11px] font-bold text-indigo-300 mb-1">${q.spacedReason}</div>`
+        ? `<div class="text-[11px] font-bold ${t.textAccent} mb-1">${q.spacedReason}</div>`
         : '';
       bannerEl.innerHTML = reasonTag + q.unitBanner;
     }
@@ -3639,11 +3936,11 @@ const App = (function () {
     if (promptRow && promptBox && visSlot) {
       if (hasDiagram) {
         promptRow.className = 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch';
-        promptBox.className = 'lg:col-span-7 bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 space-y-3 flex flex-col justify-between';
+        promptBox.className = `lg:col-span-7 ${t.cardSub} p-4 rounded-xl space-y-3 flex flex-col justify-between`;
         visSlot.className = 'lg:col-span-5';
       } else {
         promptRow.className = 'grid grid-cols-1 gap-4 items-stretch';
-        promptBox.className = 'bg-slate-900/60 p-4 rounded-xl border border-slate-700/80 space-y-3 flex flex-col justify-between';
+        promptBox.className = `${t.cardSub} p-4 rounded-xl space-y-3 flex flex-col justify-between`;
         visSlot.className = 'hidden';
       }
     }
@@ -3657,7 +3954,7 @@ const App = (function () {
     }
     if (openBox) {
       const defaultFieldId = getDefaultFieldIdForSpec('quiz-ans', spec);
-      openBox.classList.remove('hidden');
+      openBox.className = t.openInputBox;
       openBox.innerHTML = buildOpenInputHTML(spec, 'quiz-ans', null, false);
       MathInputComponent.bindFields(openBox, 'quiz-ans', defaultFieldId, false);
     }
@@ -3665,6 +3962,7 @@ const App = (function () {
     document.getElementById('quiz-explanation')?.classList.add('hidden');
     document.getElementById('quiz-next-btn')?.classList.add('hidden');
 
+    applyStaticShellTheme();
     applyLessonAndQuizTheme(topic);
 
     if (window.Scratchpad) Scratchpad.clear();
@@ -3698,6 +3996,8 @@ const App = (function () {
   }
 
   function finalizeQuizAnswer(isCorrect, answerSummary = null) {
+    const t = getThemeTokens();
+    const light = isLightTheme();
     const q = quizQuestions[currentQuizIndex];
     const activeTopicId = q.topicId || state.currentTopicId;
     const prevStats = getTopicStats(activeTopicId);
@@ -3724,11 +4024,11 @@ const App = (function () {
     const comparisonHtml = answerSummary
       ? `
         <div class="grid gap-2 sm:grid-cols-2 text-xs pt-1">
-          <div class="p-2.5 rounded-lg border ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/40 border-rose-500/40 text-rose-200'}">
+          <div class="${isCorrect ? t.reviewUserCorrect : t.reviewUserWrong}">
             <span class="font-bold uppercase text-[10px] opacity-80 block">Your Entry:</span>
             <span class="font-semibold">${answerSummary.userAnswerDisplay}</span>
           </div>
-          <div class="p-2.5 rounded-lg border bg-emerald-950/30 border-emerald-500/40 text-emerald-200">
+          <div class="${t.reviewAnswerBox}">
             <span class="font-bold uppercase text-[10px] opacity-80 block">Correct Answer:</span>
             <span class="font-semibold">${answerSummary.correctAnswerDisplay}</span>
           </div>
@@ -3736,19 +4036,28 @@ const App = (function () {
       `
       : '';
 
+    const statusHeaderClass = isCorrect
+      ? (light ? 'text-emerald-700' : 'text-emerald-400')
+      : (light ? 'text-amber-700' : 'text-amber-400');
+
+    const deltaPillClass = isCorrect
+      ? (light ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-emerald-950 text-emerald-300 border border-emerald-600/40')
+      : (light ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-rose-950 text-rose-300 border border-rose-600/40');
+
     const expBox = document.getElementById('quiz-explanation');
     if (expBox) {
+      expBox.className = t.explanationBox;
       expBox.innerHTML = `
         <div class="flex flex-wrap justify-between items-center gap-2">
-          <div class="text-xs font-bold uppercase tracking-wider ${isCorrect ? 'text-emerald-400' : 'text-amber-400'}">
+          <div class="text-xs font-bold uppercase tracking-wider ${statusHeaderClass}">
             ${isCorrect ? '✓ Correct! Full Worked Derivation:' : '✗ Incorrect — Knowledge Score Adjusted:'}
           </div>
-          <span class="text-xs font-mono font-bold px-2 py-0.5 rounded ${isCorrect ? 'bg-emerald-950 text-emerald-300 border border-emerald-600/40' : 'bg-rose-950 text-rose-300 border border-rose-600/40'}">
+          <span class="text-xs font-mono font-bold px-2 py-0.5 rounded ${deltaPillClass}">
             Topic ${activeTopicId} Mastery: ${prevMastery}% → ${newStats.mastery}% (${deltaStr})
           </span>
         </div>
         ${comparisonHtml}
-        <div class="text-xs sm:text-sm text-slate-200 space-y-2 leading-relaxed pt-1">
+        <div class="${t.explanationBody}">
           ${q.explanation}
         </div>
       `;
@@ -3769,6 +4078,8 @@ const App = (function () {
       renderQuizQuestion();
     } else {
       MathInputComponent.hideKeyboardIfOpen();
+      const t = getThemeTokens();
+      const light = isLightTheme();
       const openBox = document.getElementById('quiz-open-answer-container');
       const summaryBox = document.getElementById('quiz-round-summary');
       if (openBox) openBox.classList.add('hidden');
@@ -3777,9 +4088,9 @@ const App = (function () {
         summaryBox.classList.remove('hidden');
         if (quizMode === 'spaced') {
           summaryBox.innerHTML = `
-            <div class="bg-slate-900 p-6 rounded-xl border border-emerald-500/50 text-center space-y-4">
-              <h3 class="text-xl font-extrabold text-white">🧠 Spaced Learning Session Complete!</h3>
-              <p class="text-sm text-slate-300">You scored <strong class="text-emerald-400">${roundScore} / 10</strong>. Your topic mastery bars and review intervals have been updated.</p>
+            <div class="${t.summaryCardSpaced}">
+              <h3 class="text-xl font-extrabold ${t.textHeading}">🧠 Spaced Learning Session Complete!</h3>
+              <p class="text-sm ${t.textMuted}">You scored <strong class="${light ? 'text-emerald-600' : 'text-emerald-400'}">${roundScore} / 10</strong>. Your topic mastery bars and review intervals have been updated.</p>
               <div class="flex flex-wrap justify-center gap-3 pt-2">
                 <button onclick="App.startSpacedSession()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl">
                   🔄 Run Another Spaced Session
@@ -3787,7 +4098,7 @@ const App = (function () {
                 <button onclick="App.showSpacedLearning()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl">
                   📊 View Spaced Queue
                 </button>
-                <button onclick="App.showTopicList()" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700">
+                <button onclick="App.showTopicList()" class="px-5 py-2.5 ${t.btnSecondary} font-bold text-xs rounded-xl">
                   📚 Curriculum Directory
                 </button>
               </div>
@@ -3795,14 +4106,14 @@ const App = (function () {
           `;
         } else {
           const allTopics = CurriculumModule.getAllTopics();
-          const currentIdx = allTopics.findIndex(t => t.id === state.currentTopicId);
+          const currentIdx = allTopics.findIndex(item => item.id === state.currentTopicId);
           const nextTopic = currentIdx < allTopics.length - 1 ? allTopics[currentIdx + 1] : null;
           const currentStats = getTopicStats(state.currentTopicId);
 
           summaryBox.innerHTML = `
-            <div class="bg-slate-900 p-6 rounded-xl border border-indigo-500/50 text-center space-y-4">
-              <h3 class="text-xl font-extrabold text-white">🎉 Topic ${state.currentTopicId} Round Complete!</h3>
-              <p class="text-sm text-slate-300">Round Score: <strong class="text-emerald-400">${roundScore} / 10</strong> • Current Topic Knowledge: <strong class="text-indigo-300">${currentStats.mastery}%</strong></p>
+            <div class="${t.summaryCard}">
+              <h3 class="text-xl font-extrabold ${t.textHeading}">🎉 Topic ${state.currentTopicId} Round Complete!</h3>
+              <p class="text-sm ${t.textMuted}">Round Score: <strong class="${light ? 'text-emerald-600' : 'text-emerald-400'}">${roundScore} / 10</strong> • Current Topic Knowledge: <strong class="${t.textAccent}">${currentStats.mastery}%</strong></p>
               <div class="flex flex-wrap justify-center gap-3 pt-2">
                 <button onclick="App.selectTopicById('${state.currentTopicId}', true); App.switchTab('practice');" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl">
                   🔄 Practice 10 New Questions
@@ -3815,7 +4126,7 @@ const App = (function () {
                     ▶ Next Lesson (${nextTopic.id})
                   </button>
                 ` : ''}
-                <button onclick="App.showTopicList()" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl border border-slate-700">
+                <button onclick="App.showTopicList()" class="px-5 py-2.5 ${t.btnSecondary} font-bold text-xs rounded-xl">
                   📚 All Modules
                 </button>
               </div>
@@ -3847,7 +4158,9 @@ const App = (function () {
   // INITIALISATION (Called at the end of the IIFE; always lands on home page)
   // =========================================================================
   function init() {
+    state = normalizeThemeState(state);
     MathInputComponent.configureGlobal();
+    applyStaticShellTheme();
     updateScoreDisplay();
     updateSpacedBadge();
     updateThemeButtonUI();
@@ -3860,7 +4173,8 @@ const App = (function () {
 
     if (typeof StorageModule.initAuthWatcher === 'function') {
       StorageModule.initAuthWatcher((restoredState) => {
-        state = restoredState;
+        state = normalizeThemeState(restoredState);
+        applyStaticShellTheme();
         updateScoreDisplay();
         updateSpacedBadge();
         updateThemeButtonUI();
@@ -3891,8 +4205,8 @@ const App = (function () {
     renderLiveFormulaPreview,
     typedToLatex,
     evaluateNumericExpression,
+    getCurrentAnswerSpec,
     nextQuestion,
-    getCurrentAnswerSpec: () => quizQuestions[currentQuizIndex]?.answerSpec || null,
     showSpacedLearning,
     startSpacedSession,
     showMockExamSetup,

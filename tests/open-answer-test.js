@@ -40,6 +40,11 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
   // jsdom gaps, not app bugs: MathLive uses ResizeObserver; the handwriting
   // canvas needs getContext.
   window.ResizeObserver = class { constructor() {} observe() {} unobserve() {} disconnect() {} };
+  // jsdom gap, not an app bug: MathLive reads document.fonts.ready while
+  // loading its fonts; jsdom has no FontFaceSet, so stub a minimal one.
+  if (!window.document.fonts) {
+    window.document.fonts = { ready: Promise.resolve(), status: 'loaded', add() {}, delete() {}, clear() {}, check: () => true, load: () => Promise.resolve([]), addEventListener() {}, removeEventListener() {} };
+  }
   const fakeCtx = new Proxy({}, { get: (t, k) => (k === 'canvas' ? {} : (() => {})), set: () => true });
   window.HTMLCanvasElement.prototype.getContext = function () { return fakeCtx; };
   const mastery = (tid) => (JSON.parse(window.localStorage.getItem('eng_math_v4_topicStats') || '{}')[tid] || {}).mastery;
