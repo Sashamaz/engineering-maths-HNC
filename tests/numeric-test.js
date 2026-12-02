@@ -49,7 +49,12 @@ function latexToPlain(raw) {
 (async () => {
   const errors = [];
   const vc = new VirtualConsole();
-  vc.on('jsdomError', (e) => errors.push('jsdomError: ' + (e.detail && e.detail.stack ? e.detail.stack.split('\n')[0] : e.message || e)));
+  const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventListener')";
+  vc.on('jsdomError', (e) => {
+    const msg = (e.detail && e.detail.stack ? e.detail.stack.split('\n')[0] : e.message || e);
+    if (String(msg).includes(MATHLIVE_JSDOM_ERROR)) return; // MathLive-internal, jsdom-only, non-fatal
+    errors.push('jsdomError: ' + msg);
+  });
   vc.on('error', (...a) => errors.push('console.error: ' + a.join(' ')));
   const BASE_URL = (process.env.TEST_BASE_URL || 'http://127.0.0.1:8765') + '/index.html';
   const dom = await JSDOM.fromURL(BASE_URL, {
@@ -63,10 +68,19 @@ function latexToPlain(raw) {
   const ls = (k) => window.localStorage.getItem(k);
   window.confirm = () => true;
   window.scrollTo = () => {};
+  window.ResizeObserver = class { constructor() {} observe() {} unobserve() {} disconnect() {} };
   const mastery = (tid) => (JSON.parse(ls('eng_math_v4_topicStats') || '{}')[tid] || {}).mastery;
   const spec = () => App.getCurrentAnswerSpec();
+  // Works for a <math-field> and for the plain text fallback input alike.
+  const setAnswer = (id, value) => {
+    const el = $(id);
+    if (!el) return false;
+    if (el.tagName.toLowerCase() === 'math-field') el.setValue(String(value));
+    else { el.value = String(value); el.dispatchEvent(new window.Event('input', { bubbles: true })); }
+    return true;
+  };
   const answerNumeric = async (value, prefix = '1') => {
-    $('quiz-ans-val').value = String(value);
+    setAnswer('quiz-ans-val', value);
     $('quiz-ans-prefix').value = prefix;
     App.submitOpenAnswer();
     await sleep(250);
@@ -78,16 +92,16 @@ function latexToPlain(raw) {
     if (!sp) return false;
     if (sp.type === 'single_numeric') { await answerNumeric(sp.expectedBaseValue); return true; }
     if (sp.type === 'multi_numeric') {
-      sp.parts.forEach((pt, idx) => { $('quiz-ans-part-' + idx).value = String(pt.expectedBaseValue); });
+      sp.parts.forEach((pt, idx) => { setAnswer('quiz-ans-part-' + idx, pt.expectedBaseValue); });
       App.submitOpenAnswer(); await sleep(250); return true;
     }
     if (sp.type === 'polar_complex') {
-      $('quiz-ans-mag').value = String(sp.expectedMagBase);
-      $('quiz-ans-ang').value = String(sp.expectedAngleDeg);
+      setAnswer('quiz-ans-mag', sp.expectedMagBase);
+      setAnswer('quiz-ans-ang', sp.expectedAngleDeg);
       App.submitOpenAnswer(); await sleep(250); return true;
     }
     if (sp.type === 'formula_text') {
-      $('quiz-ans-text').value = latexToPlain(sp.correctDisplay);
+      setAnswer('quiz-ans-text', latexToPlain(sp.correctDisplay));
       App.submitOpenAnswer(); await sleep(250); return true;
     }
     return false;
@@ -123,7 +137,7 @@ function latexToPlain(raw) {
       }, detail: (tid) => 'mastery=' + mastery(tid) },
     { name: 'empty submit is a no-op', run: async () => {
         const mBefore = mastery(currentTid);
-        $('quiz-ans-val').value = '';
+        setAnswer('quiz-ans-val', '');
         App.submitOpenAnswer();
         await sleep(200);
         return mastery(currentTid) === mBefore && !explanationVisible();

@@ -2,7 +2,7 @@
  * sw.js - Offline Service Worker for Engineering Maths Masterclass
  * Bump CACHE_VERSION whenever you update local files or ?v= query tags.
  */
-const CACHE_VERSION = 'eng-maths-v9';
+const CACHE_VERSION = 'eng-maths-v10';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -19,13 +19,16 @@ const LOCAL_PRECACHE_URLS = [
   './curriculum.js?v=8',
   './visuals.js?v=2',
   './handwriting.js?v=1',
-  './app.js?v=15'
+  './app.js?v=16'
 ];
 
-const CDN_PRECACHE_URLS = [
+const CDN_RUNTIME_PRECACHE_URLS = [
   'https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css',
   'https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js',
   'https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js',
+  'https://cdn.jsdelivr.net/npm/mathlive/dist/mathlive.min.js',
+  'https://cdn.jsdelivr.net/npm/mathlive/dist/mathlive-fonts.css',
+  'https://cdn.jsdelivr.net/npm/mathlive/dist/mathlive-static.css',
   'https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js',
   'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js',
   'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js'
@@ -45,29 +48,32 @@ const BYPASS_HOSTS = [
 ];
 
 // =========================================================================
-// INSTALL: Pre-cache local app shell & third-party CDN libraries
+// INSTALL: Pre-cache local app shell & third-party CDN libraries (incl. MathLive)
 // =========================================================================
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(STATIC_CACHE);
+    const staticCache = await caches.open(STATIC_CACHE);
+    const runtimeCache = await caches.open(RUNTIME_CACHE);
 
     // 1. Pre-cache local files strictly
-    await cache.addAll(LOCAL_PRECACHE_URLS);
+    await staticCache.addAll(LOCAL_PRECACHE_URLS);
 
-    // 2. Pre-cache CDN assets individually (handles opaque/redirect responses safely)
+    // 2. Pre-cache CDN assets (KaTeX, MathLive, Firebase) into RUNTIME_CACHE safely
     await Promise.allSettled(
-      CDN_PRECACHE_URLS.map(async (url) => {
+      CDN_RUNTIME_PRECACHE_URLS.map(async (url) => {
         try {
           const req = new Request(url, { mode: 'cors' });
           const res = await fetch(req);
           if (res && (res.ok || res.type === 'opaque')) {
-            await cache.put(url, res);
+            await runtimeCache.put(url, res);
           }
         } catch (_) {
-          const opaqueRes = await fetch(new Request(url, { mode: 'no-cors' }));
-          if (opaqueRes) {
-            await cache.put(url, opaqueRes);
-          }
+          try {
+            const opaqueRes = await fetch(new Request(url, { mode: 'no-cors' }));
+            if (opaqueRes) {
+              await runtimeCache.put(url, opaqueRes);
+            }
+          } catch (__) {}
         }
       })
     );
@@ -92,7 +98,7 @@ self.addEventListener('activate', (event) => {
 });
 
 // =========================================================================
-// FETCH: Routing strategies for HTML, versioned JS, CDN fonts, and Firebase
+// FETCH: Routing strategies for HTML, versioned JS, CDN fonts/MathLive, and Firebase
 // =========================================================================
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -148,7 +154,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Trusted CDNs (KaTeX CSS/JS + .woff2 math fonts, Firebase SDKs)
+  // 4. Trusted CDNs (MathLive JS/CSS/fonts, KaTeX CSS/JS + .woff2 math fonts, Firebase SDKs)
   if (TRUSTED_CDN_HOSTS.includes(url.hostname)) {
     event.respondWith((async () => {
       const cached = await caches.match(request);

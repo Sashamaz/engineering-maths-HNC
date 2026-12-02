@@ -1,11 +1,13 @@
 /**
  * app.js - Main Application Controller
- * Open-Answer Engineering Input Mode Across All Practice, Spaced Learning & Mock Exams:
- *  - Safe Recursive-Descent Numeric Expression Parser (fractions, powers, sci-notation, roots; no eval)
- *  - Four Open Answer Shapes: Single Numeric, Multi-Part Numeric, Polar/Complex, Formula/Text
- *  - Live KaTeX Formula Preview (stacked nested fractions, powers, subscripts, roots, Greek symbols)
- *  - Built-In Handwriting Input Integration (HandwritingModule)
- *  - Dynamic Mastery Bars, Spaced Learning, Timed HNC Mock Exam, Switchable Module Colours
+ * Dedicated Interactive Mathematical Answer Input System (MathLive + Virtual Keyboard):
+ *  - Structured visual equation editor (<math-field>) across Practice, Spaced Learning & Mock Exam
+ *  - Graceful fallback to plain text inputs if MathLive CDN is unavailable on first load
+ *  - Custom multi-tab Virtual Keyboard (fractions, roots, powers/subscripts, brackets, operators,
+ *    relations, π, negative numbers, variables x/y/a/b, |x|, %, ∞) with toggle & dismiss
+ *  - Native structure editing + Undo / Redo / Clear buttons + Handwriting insertion
+ *  - Structured draft storage (LaTeX + MathJSON) fed into existing grading pipeline
+ *  - Mathematical equivalence: 1/2, 2/4, 0.5, and 50% all evaluate to 0.5 (±2% tolerance)
  */
 const App = (function () {
   let state = StorageModule.loadState();
@@ -174,56 +176,530 @@ const App = (function () {
     }
   });
 
-  function init() {
-    updateScoreDisplay();
-    updateSpacedBadge();
-    updateThemeButtonUI();
-    populateQuickTopicDropdown();
-    filterCurriculum(state.currentFilter);
-    updateResumeButton();
+  // =========================================================================
+  // MODULAR MATHLIVE EQUATION EDITOR & VIRTUAL KEYBOARD COMPONENT
+  // Shared across Practice Quizzes, Spaced Learning, and Mock Exam
+  // =========================================================================
+  const MathInputComponent = (function () {
+    let keyboardConfigured = false;
+    const activeFieldByPrefix = {};
 
-    // Always land on the home directory page on load
-    showTopicList();
+    function isAvailable() {
+      return Boolean(
+        window.MathfieldElement ||
+        (window.customElements && window.customElements.get('math-field'))
+      );
+    }
 
-    if (typeof StorageModule.initAuthWatcher === 'function') {
-      StorageModule.initAuthWatcher((restoredState) => {
-        state = restoredState;
-        updateScoreDisplay();
-        updateSpacedBadge();
-        updateThemeButtonUI();
-        updateResumeButton();
-        refreshCurrentViewTheme();
+    function configureGlobal() {
+      if (!isAvailable()) return;
+
+      try {
+        if (window.MathfieldElement) {
+          window.MathfieldElement.fontsDirectory = 'https://cdn.jsdelivr.net/npm/mathlive/dist/fonts';
+        }
+      } catch (_) {}
+
+      if (keyboardConfigured) return;
+
+      try {
+        if (window.mathVirtualKeyboard) {
+          window.mathVirtualKeyboard.layouts = [
+            {
+              label: '123 & Ops',
+              tooltip: 'Numbers, Fractions, Roots, Powers & Basic Operators',
+              rows: [
+                [
+                  { label: '7', key: '7' },
+                  { label: '8', key: '8' },
+                  { label: '9', key: '9' },
+                  { label: 'a/b', latex: '\\frac{#@}{#?}', tooltip: 'Fraction (numerator / denominator)' },
+                  { label: '√', latex: '\\sqrt{#@}', tooltip: 'Square Root' },
+                  { label: 'ⁿ√', latex: '\\sqrt[#?]{#@}', tooltip: 'nth Root' },
+                  '[left]',
+                  '[right]'
+                ],
+                [
+                  { label: '4', key: '4' },
+                  { label: '5', key: '5' },
+                  { label: '6', key: '6' },
+                  { label: '×', latex: '\\times', tooltip: 'Multiply' },
+                  { label: '÷', latex: '\\div', tooltip: 'Divide' },
+                  { label: 'xⁿ', latex: '#@^{#?}', tooltip: 'Power / Superscript' },
+                  { label: 'xₙ', latex: '#@_{#?}', tooltip: 'Subscript / Index' },
+                  '[backspace]'
+                ],
+                [
+                  { label: '1', key: '1' },
+                  { label: '2', key: '2' },
+                  { label: '3', key: '3' },
+                  { label: '+', key: '+' },
+                  { label: '−', insert: '-', tooltip: 'Subtract / Negative' },
+                  { label: '( )', latex: '\\left(#@\\right)', tooltip: 'Parentheses' },
+                  { label: '[ ]', latex: '\\left[#@\\right]', tooltip: 'Square Brackets' },
+                  { label: '|x|', latex: '\\left|#@\\right|', tooltip: 'Absolute Value' }
+                ],
+                [
+                  { label: '0', key: '0' },
+                  { label: '.', key: '.' },
+                  { label: '(−)', insert: '-', tooltip: 'Negative Sign' },
+                  { label: '%', latex: '\\%', tooltip: 'Percentage (÷100)' },
+                  { label: 'π', latex: '\\pi', tooltip: 'Pi (π)' },
+                  { label: '∞', latex: '\\infty', tooltip: 'Infinity (∞)' },
+                  { label: '=', key: '=' },
+                  { class: 'action hide-keyboard', label: '⌨ Hide', command: ['hideVirtualKeyboard'] }
+                ]
+              ]
+            },
+            {
+              label: 'xⁿ & Algebra',
+              tooltip: 'Variables, Powers, Roots, Brackets & Relations',
+              rows: [
+                [
+                  { label: 'x', key: 'x' },
+                  { label: 'y', key: 'y' },
+                  { label: 'a', key: 'a' },
+                  { label: 'b', key: 'b' },
+                  { label: 'π', latex: '\\pi' },
+                  { label: '∞', latex: '\\infty' },
+                  { label: 'θ', latex: '\\theta' },
+                  { label: 'Ω', latex: '\\Omega' }
+                ],
+                [
+                  { label: 'x²', latex: '#@^{2}' },
+                  { label: 'x³', latex: '#@^{3}' },
+                  { label: 'xⁿ', latex: '#@^{#?}' },
+                  { label: 'x⁻¹', latex: '#@^{-1}' },
+                  { label: 'xₙ', latex: '#@_{#?}' },
+                  { label: '√', latex: '\\sqrt{#@}' },
+                  { label: '³√', latex: '\\sqrt[3]{#@}' },
+                  { label: 'ⁿ√', latex: '\\sqrt[#?]{#@}' }
+                ],
+                [
+                  { label: 'a/b', latex: '\\frac{#@}{#?}' },
+                  { label: '( )', latex: '\\left(#@\\right)' },
+                  { label: '[ ]', latex: '\\left[#@\\right]' },
+                  { label: '|x|', latex: '\\left|#@\\right|' },
+                  { label: '10ⁿ', latex: '10^{#@}' },
+                  { label: 'eⁿ', latex: 'e^{#@}' },
+                  '[left]',
+                  '[backspace]'
+                ],
+                [
+                  { label: '=', key: '=' },
+                  { label: '≠', latex: '\\neq' },
+                  { label: '>', key: '>' },
+                  { label: '<', key: '<' },
+                  { label: '%', latex: '\\%' },
+                  { label: '×', latex: '\\times' },
+                  { label: '÷', latex: '\\div' },
+                  { class: 'action hide-keyboard', label: '⌨ Hide', command: ['hideVirtualKeyboard'] }
+                ]
+              ]
+            },
+            {
+              label: '= ≠ > <',
+              tooltip: 'Relations, Functions & Engineering Symbols',
+              rows: [
+                [
+                  { label: '=', key: '=' },
+                  { label: '≠', latex: '\\neq' },
+                  { label: '>', key: '>' },
+                  { label: '<', key: '<' },
+                  { label: '≥', latex: '\\geq' },
+                  { label: '≤', latex: '\\leq' },
+                  { label: '±', latex: '\\pm' },
+                  { label: '∠', latex: '\\angle' }
+                ],
+                [
+                  { label: '×', latex: '\\times' },
+                  { label: '÷', latex: '\\div' },
+                  { label: '+', key: '+' },
+                  { label: '−', insert: '-' },
+                  { label: '%', latex: '\\%' },
+                  { label: '∞', latex: '\\infty' },
+                  { label: 'π', latex: '\\pi' },
+                  { label: '°', latex: '^{\\circ}' }
+                ],
+                [
+                  { label: 'sin', latex: '\\sin\\left(#@\\right)' },
+                  { label: 'cos', latex: '\\cos\\left(#@\\right)' },
+                  { label: 'tan', latex: '\\tan\\left(#@\\right)' },
+                  { label: 'log₁₀', latex: '\\log_{10}\\left(#@\\right)' },
+                  { label: 'ln', latex: '\\ln\\left(#@\\right)' },
+                  { label: 'j', key: 'j' },
+                  '[left]',
+                  '[right]'
+                ],
+                [
+                  '[undo]',
+                  '[redo]',
+                  '[backspace]',
+                  { class: 'action hide-keyboard', label: '⌨ Hide Keyboard', command: ['hideVirtualKeyboard'] }
+                ]
+              ]
+            }
+          ];
+          keyboardConfigured = true;
+        }
+      } catch (err) {
+        console.warn('MathLive virtual keyboard configuration skipped:', err);
+      }
+    }
+
+    function renderControlBarHTML(prefixId, defaultFieldId, isMockExam) {
+      const hasML = isAvailable();
+      const kbButtonHtml = hasML
+        ? `<button type="button" id="${prefixId}-kb-btn" onclick="App.toggleMathKeyboard('${prefixId}', '${defaultFieldId}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-500/40 flex items-center gap-1 transition" title="Show or hide on-screen maths keyboard">
+             <span>⌨️</span> <span>Keyboard</span>
+           </button>`
+        : '';
+
+      return `
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="App.mathFieldAction('${prefixId}', '${defaultFieldId}', 'undo', ${isMockExam})" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Undo (Ctrl+Z)">
+            ↶ Undo
+          </button>
+          <button type="button" onclick="App.mathFieldAction('${prefixId}', '${defaultFieldId}', 'redo', ${isMockExam})" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" title="Redo (Ctrl+Shift+Z)">
+            ↷ Redo
+          </button>
+          <button type="button" onclick="App.mathFieldAction('${prefixId}', '${defaultFieldId}', 'clear', ${isMockExam})" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-red-950/60 hover:bg-red-900/80 text-red-200 border border-red-800/50 transition" title="Clear answer">
+            ✕ Clear
+          </button>
+          ${kbButtonHtml}
+          <button type="button" onclick="App.openHandwritingForField('${prefixId}', '${defaultFieldId}', ${isMockExam})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 flex items-center gap-1 transition" title="Draw equation by hand">
+            <span>✍️</span> <span>Write by hand</span>
+          </button>
+        </div>
+      `;
+    }
+
+    function createFieldMarkup(opts) {
+      const { id, ariaLabel, placeholder, initialLatex = '', onChangeAttr = '', onEnterAttr = '' } = opts;
+      if (isAvailable()) {
+        return `
+          <math-field
+            id="${id}"
+            class="eng-mathfield"
+            aria-label="${escapeAttr(ariaLabel || 'Mathematical answer input')}"
+            placeholder="${escapeAttr(placeholder || '')}"
+            math-virtual-keyboard-policy="manual"
+            smart-fence="true"
+            smart-superscript="true"
+          >${escapeHtmlContent(initialLatex)}</math-field>
+        `;
+      }
+
+      // Graceful fallback when MathLive CDN failed to load
+      return `
+        <div class="space-y-1.5 w-full">
+          <input
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            id="${id}"
+            aria-label="${escapeAttr(ariaLabel || 'Mathematical answer input')}"
+            value="${escapeAttr(initialLatex)}"
+            placeholder="${escapeAttr(placeholder || '')}"
+            oninput="${onChangeAttr}"
+            onkeydown="${onEnterAttr}"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-white"
+          />
+          <div id="${id}-fallback-preview" class="text-xs text-amber-200 min-h-[20px] px-1 overflow-x-auto"></div>
+        </div>
+      `;
+    }
+
+    function bindFields(containerEl, prefixId, defaultFieldId, isMockExam) {
+      activeFieldByPrefix[prefixId] = defaultFieldId;
+      if (!containerEl) return;
+
+      configureGlobal();
+
+      const fields = containerEl.querySelectorAll('math-field.eng-mathfield, input[id^="' + prefixId + '"]');
+      fields.forEach((el) => {
+        if (el.tagName && el.tagName.toLowerCase() === 'math-field') {
+          el.mathVirtualKeyboardPolicy = 'manual';
+
+          el.addEventListener('focus', () => {
+            activeFieldByPrefix[prefixId] = el.id;
+          });
+
+          el.addEventListener('input', () => {
+            activeFieldByPrefix[prefixId] = el.id;
+            onOpenInputChanged(prefixId, isMockExam);
+          });
+
+          el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              if (isMockExam) {
+                saveExamOpenAnswer();
+              } else {
+                submitOpenAnswer();
+              }
+            }
+          });
+        } else {
+          // Fallback text input listeners
+          el.addEventListener('focus', () => {
+            activeFieldByPrefix[prefixId] = el.id;
+          });
+          const fbPrev = document.getElementById(`${el.id}-fallback-preview`);
+          if (fbPrev) {
+            renderLiveFormulaPreview(el.value, fbPrev);
+          }
+        }
       });
     }
+
+    function getTargetField(prefixId, fallbackFieldId) {
+      const candidateId = activeFieldByPrefix[prefixId] || fallbackFieldId;
+      return document.getElementById(candidateId) || document.getElementById(fallbackFieldId);
+    }
+
+    function getLatex(fieldEl) {
+      if (!fieldEl) return '';
+      if (fieldEl.tagName && fieldEl.tagName.toLowerCase() === 'math-field' && typeof fieldEl.getValue === 'function') {
+        try {
+          return String(fieldEl.getValue('latex') || '').trim();
+        } catch (_) {
+          return String(fieldEl.value || '').trim();
+        }
+      }
+      return String(fieldEl.value || '').trim();
+    }
+
+    function getMathJson(fieldEl, latexFallback) {
+      if (fieldEl && fieldEl.tagName && fieldEl.tagName.toLowerCase() === 'math-field' && typeof fieldEl.getValue === 'function') {
+        try {
+          const mj = fieldEl.getValue('math-json');
+          if (mj !== undefined && mj !== null) {
+            if (typeof mj === 'string') {
+              try {
+                const parsed = JSON.parse(mj);
+                if (!Array.isArray(parsed) || parsed[0] !== 'Error') return parsed;
+              } catch (_) {}
+            } else if (!Array.isArray(mj) || mj[0] !== 'Error') {
+              return mj;
+            }
+          }
+        } catch (_) {}
+      }
+      return latexToMathJson(latexFallback);
+    }
+
+    function setLatex(fieldEl, latexStr) {
+      if (!fieldEl) return;
+      const cleanVal = String(latexStr || '').trim();
+      if (fieldEl.tagName && fieldEl.tagName.toLowerCase() === 'math-field') {
+        try {
+          if (typeof fieldEl.setValue === 'function') {
+            fieldEl.setValue(cleanVal, { silenceNotifications: false });
+          } else {
+            fieldEl.value = cleanVal;
+          }
+          if (typeof fieldEl.focus === 'function') fieldEl.focus();
+        } catch (_) {
+          fieldEl.value = cleanVal;
+        }
+      } else {
+        fieldEl.value = cleanVal;
+        const fbPrev = document.getElementById(`${fieldEl.id}-fallback-preview`);
+        if (fbPrev) renderLiveFormulaPreview(cleanVal, fbPrev);
+      }
+    }
+
+    function executeAction(prefixId, fallbackFieldId, action, isMockExam) {
+      const field = getTargetField(prefixId, fallbackFieldId);
+      if (!field || field.disabled || field.readOnly || field.classList.contains('is-disabled')) return;
+
+      const isMF = field.tagName && field.tagName.toLowerCase() === 'math-field';
+
+      if (action === 'clear') {
+        setLatex(field, '');
+        onOpenInputChanged(prefixId, isMockExam);
+        return;
+      }
+
+      if (isMF && typeof field.executeCommand === 'function') {
+        try {
+          if (typeof field.focus === 'function') field.focus();
+          if (action === 'undo') {
+            field.executeCommand('undo');
+          } else if (action === 'redo') {
+            field.executeCommand('redo');
+          }
+          onOpenInputChanged(prefixId, isMockExam);
+        } catch (_) {}
+      } else {
+        try {
+          field.focus();
+          document.execCommand(action);
+          onOpenInputChanged(prefixId, isMockExam);
+        } catch (_) {}
+      }
+    }
+
+    function toggleKeyboard(prefixId, fallbackFieldId) {
+      if (!isAvailable() || !window.mathVirtualKeyboard) return;
+      configureGlobal();
+
+      const field = getTargetField(prefixId, fallbackFieldId);
+      try {
+        if (window.mathVirtualKeyboard.visible) {
+          window.mathVirtualKeyboard.hide();
+        } else {
+          if (field && typeof field.focus === 'function') field.focus();
+          window.mathVirtualKeyboard.show();
+        }
+      } catch (err) {
+        console.warn('Virtual keyboard toggle error:', err);
+      }
+    }
+
+    function hideKeyboardIfOpen() {
+      try {
+        if (window.mathVirtualKeyboard && window.mathVirtualKeyboard.visible) {
+          window.mathVirtualKeyboard.hide();
+        }
+      } catch (_) {}
+    }
+
+    function disableAll(containerEl) {
+      if (!containerEl) return;
+      containerEl.querySelectorAll('math-field.eng-mathfield').forEach((mf) => {
+        mf.readOnly = true;
+        mf.classList.add('is-disabled');
+      });
+      containerEl.querySelectorAll('input, select, button').forEach((el) => {
+        el.disabled = true;
+      });
+      hideKeyboardIfOpen();
+    }
+
+    return {
+      isAvailable,
+      configureGlobal,
+      renderControlBarHTML,
+      createFieldMarkup,
+      bindFields,
+      getTargetField,
+      getLatex,
+      getMathJson,
+      setLatex,
+      executeAction,
+      toggleKeyboard,
+      hideKeyboardIfOpen,
+      disableAll
+    };
+  })();
+
+  // Lightweight structured MathJSON serializer for draft persistence
+  function latexToMathJson(latex) {
+    const clean = String(latex || '').trim();
+    if (!clean) return null;
+    const num = evaluateNumericExpression(clean);
+    if (!isNaN(num) && isFinite(num)) {
+      return { num: String(num), latex: clean };
+    }
+    return ['Latex', clean];
+  }
+
+  // Re-upgrade active open-answer container if MathLive custom element finishes defining asynchronously
+  if (window.customElements && typeof window.customElements.whenDefined === 'function') {
+    window.customElements.whenDefined('math-field').then(() => {
+      MathInputComponent.configureGlobal();
+      if (examState.active) {
+        renderExamQuestion();
+      } else if (quizQuestions.length > 0 && !currentQuestionAnswered) {
+        const practiceEl = document.getElementById('practice-content');
+        if (practiceEl && !practiceEl.classList.contains('hidden')) {
+          renderQuizQuestion();
+        }
+      }
+    }).catch(() => {});
   }
 
   // =========================================================================
   // SAFE RECURSIVE-DESCENT NUMERIC EXPRESSION EVALUATOR (NO eval / NO Function)
   // Supports:
-  //  - Fractions: 1/2, 3/4, 7/8, 1.5/2, -3/4, nested (1+2)/4
+  //  - Fractions: 1/2, 3/4, 7/8, 1.5/2, -3/4, nested \frac{1}{2}, \dfrac, \tfrac
   //  - Powers & sci-notation: 10^3, 2^-3, 10^-6, 1.5×10^6, 1.5x10^-3, 1.5e-3, 1.5E3, 2^3, 5^2
-  //  - Square roots & constants: √2, sqrt(2), π, pi
+  //  - Percentages: 50% and 50\% evaluate to 0.5 (÷100), matching 1/2, 2/4, and 0.5
+  //  - Roots, abs & constants: √2, \sqrt{2}, \sqrt[3]{8}, sqrt(2), \left|-5\right|, π, pi
   // =========================================================================
-  function evaluateNumericExpression(rawInput) {
+  function isExpressionIncomplete(rawInput) {
+    if (rawInput === null || rawInput === undefined) return true;
+    const s = String(rawInput).trim();
+    if (!s) return true;
+    if (/\\placeholder/.test(s)) return true;
+    if (/\\d?t?frac\s*\{\s*\}/.test(s) || /\\d?t?frac\s*\{[^{}]*\}\s*\{\s*\}/.test(s)) return true;
+    if (/\\sqrt(?:\s*\[[^\]]*\])?\s*\{\s*\}/.test(s)) return true;
+    if (/[\^_]\s*\{\s*\}/.test(s)) return true;
+    if (/[+\-*/^=]$/.test(s.replace(/\\\)|\\\]|\$/g, '').trim())) return true;
+    return false;
+  }
+
+  function evaluateNumericExpression(rawInput, options = {}) {
     if (rawInput === null || rawInput === undefined) return NaN;
+    if (isExpressionIncomplete(rawInput)) return NaN;
+
     let src = String(rawInput).trim();
     if (!src) return NaN;
 
-    // Normalize Unicode symbols, LaTeX wrappers, and x-multiplication between numbers
+    // Strip outer math delimiters & sizing commands
     src = src
       .replace(/\\\(|\\\)|\\\[|\\\]|\$\$/g, ' ')
       .replace(/\$/g, ' ')
+      .replace(/\\left\s*\|/g, 'abs(')
+      .replace(/\\right\s*\|/g, ')')
+      .replace(/\\left\s*\(/g, '(')
+      .replace(/\\right\s*\)/g, ')')
+      .replace(/\\left\s*\[/g, '(')
+      .replace(/\\right\s*\]/g, ')')
+      .replace(/\\text\{([^}]*)\}/g, '$1')
+      .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+      .replace(/\\d?t?frac/g, '\\frac')
+      .trim();
+
+    // Iteratively unwrap nested \frac{num}{den} -> ((num)/(den))
+    let prevFrac = '';
+    while (prevFrac !== src) {
+      prevFrac = src;
+      src = src.replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '(($1)/($2))');
+    }
+    if (/\\frac/.test(src)) return NaN; // Unclosed \frac
+
+    // Iteratively unwrap \sqrt[n]{x} -> nthroot(n, x) and \sqrt{x} -> sqrt(x)
+    let prevRoot = '';
+    while (prevRoot !== src) {
+      prevRoot = src;
+      src = src.replace(/\\sqrt\s*\[([^\]]+)\]\s*\{([^{}]+)\}/g, 'nthroot(($1),($2))');
+      src = src.replace(/\\sqrt\s*\{([^{}]+)\}/g, 'sqrt($1)');
+    }
+    if (/\\sqrt/.test(src)) return NaN;
+
+    // Normalize percentage sign: \% -> %
+    src = src.replace(/\\%/g, '%');
+    if (options.treatPercentAsUnit) {
+      src = src.replace(/%\s*$/, '').trim();
+    }
+
+    // Normalize operators, constants & braces
+    src = src
       .replace(/\\times|\\cdot|×|·/g, '*')
       .replace(/\\div|÷/g, '/')
-      .replace(/\\sqrt\s*\{([^}]+)\}/g, 'sqrt($1)')
-      .replace(/\\sqrt\s*\(([^)]+)\)/g, 'sqrt($1)')
       .replace(/\\pi/g, 'pi')
       .replace(/π/g, 'pi')
       .replace(/−|–/g, '-')
+      .replace(/\[/g, '(')
+      .replace(/\]/g, ')')
       .replace(/\{/g, '(')
       .replace(/\}/g, ')')
-      // Treat 'x' or 'X' as multiplication when preceded by digit/closing-paren and followed by digit/open-paren/sqrt/pi
-      .replace(/(\d|\))\s*[xX]\s*(?=\d|\(|sqrt|√|pi)/g, '$1*')
+      .replace(/\|([^|]+)\|/g, 'abs($1)')
+      // Treat 'x' or 'X' as multiplication between numbers/10^n
+      .replace(/(\d|\))\s*[xX]\s*(?=\d|\(|sqrt|nthroot|abs|√|pi)/g, '$1*')
       .trim();
 
     // Tokenize
@@ -236,7 +712,6 @@ const App = (function () {
         continue;
       }
 
-      // Number literal (including scientific notation like 1.5e-3, 1.5E3, .5)
       if (/\d/.test(ch) || (ch === '.' && i + 1 < src.length && /\d/.test(src[i + 1]))) {
         const rest = src.slice(i);
         const numMatch = rest.match(/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/);
@@ -254,15 +729,31 @@ const App = (function () {
         continue;
       }
 
+      if (ch === '%') {
+        tokens.push({ type: 'percent' });
+        i++;
+        continue;
+      }
+
+      if (ch === ',') {
+        tokens.push({ type: 'comma' });
+        i++;
+        continue;
+      }
+
       if (/[a-zA-Z]/.test(ch)) {
         const idMatch = src.slice(i).match(/^[a-zA-Z]+/);
         const word = idMatch[0].toLowerCase();
         if (word === 'sqrt') {
           tokens.push({ type: 'sqrt' });
+        } else if (word === 'nthroot') {
+          tokens.push({ type: 'nthroot' });
+        } else if (word === 'abs') {
+          tokens.push({ type: 'abs' });
         } else if (word === 'pi') {
           tokens.push({ type: 'num', value: Math.PI });
         } else {
-          return NaN; // Unknown identifier in numeric field
+          return NaN;
         }
         i += idMatch[0].length;
         continue;
@@ -274,20 +765,27 @@ const App = (function () {
         continue;
       }
 
-      return NaN; // Disallowed character
+      return NaN;
     }
 
     if (tokens.length === 0) return NaN;
 
-    // Insert implicit multiplication tokens where appropriate:
-    // e.g. 2 pi -> 2 * pi, 2 sqrt(2) -> 2 * sqrt(2), 2(3+4) -> 2*(3+4), (1+2)(3+4) -> (1+2)*(3+4)
+    // Insert implicit multiplication tokens (e.g. 2 pi -> 2 * pi, 2(3+4) -> 2*(3+4), 50% 2 -> 50% * 2)
     const expanded = [];
     for (let k = 0; k < tokens.length; k++) {
       const cur = tokens[k];
       if (k > 0) {
         const prev = tokens[k - 1];
-        const prevEndsValue = prev.type === 'num' || (prev.type === 'op' && prev.value === ')');
-        const curStartsValue = cur.type === 'num' || cur.type === 'sqrt' || (cur.type === 'op' && cur.value === '(');
+        const prevEndsValue =
+          prev.type === 'num' ||
+          prev.type === 'percent' ||
+          (prev.type === 'op' && prev.value === ')');
+        const curStartsValue =
+          cur.type === 'num' ||
+          cur.type === 'sqrt' ||
+          cur.type === 'nthroot' ||
+          cur.type === 'abs' ||
+          (cur.type === 'op' && cur.value === '(');
         if (prevEndsValue && curStartsValue) {
           expanded.push({ type: 'op', value: '*' });
         }
@@ -296,12 +794,8 @@ const App = (function () {
     }
 
     let pos = 0;
-    function peek() {
-      return expanded[pos] || null;
-    }
-    function consume() {
-      return expanded[pos++] || null;
-    }
+    const peek = () => expanded[pos] || null;
+    const consume = () => expanded[pos++] || null;
 
     function parseExpr() {
       let left = parseTerm();
@@ -338,14 +832,22 @@ const App = (function () {
     }
 
     function parsePower() {
-      const base = parsePrimary();
+      let base = parsePostfix();
       if (peek() && peek().type === 'op' && peek().value === '^') {
         consume();
-        // Right-associative and allows unary minus in exponent: 2^-3
         const exp = parseUnary();
-        return Math.pow(base, exp);
+        base = Math.pow(base, exp);
       }
       return base;
+    }
+
+    function parsePostfix() {
+      let val = parsePrimary();
+      while (peek() && peek().type === 'percent') {
+        consume();
+        val = val / 100;
+      }
+      return val;
     }
 
     function parsePrimary() {
@@ -362,6 +864,27 @@ const App = (function () {
         const arg = parseUnary();
         if (arg < 0 || isNaN(arg)) return NaN;
         return Math.sqrt(arg);
+      }
+
+      if (tok.type === 'abs') {
+        consume();
+        const arg = parseUnary();
+        return Math.abs(arg);
+      }
+
+      if (tok.type === 'nthroot') {
+        consume();
+        if (!peek() || peek().type !== 'op' || peek().value !== '(') return NaN;
+        consume();
+        const degree = parseExpr();
+        if (!peek() || peek().type !== 'comma') return NaN;
+        consume();
+        const radicand = parseExpr();
+        if (!peek() || peek().type !== 'op' || peek().value !== ')') return NaN;
+        consume();
+        if (Math.abs(degree) < 1e-12 || isNaN(degree) || isNaN(radicand)) return NaN;
+        if (radicand < 0 && Math.abs(degree % 2) !== 1) return NaN;
+        return radicand < 0 ? -Math.pow(-radicand, 1 / degree) : Math.pow(radicand, 1 / degree);
       }
 
       if (tok.type === 'op' && tok.value === '(') {
@@ -381,21 +904,17 @@ const App = (function () {
   }
 
   // =========================================================================
-  // TYPED-TO-LATEX CONVERTER & LIVE KATEX FORMULA PREVIEW
-  // Converts user input into typeset LaTeX (stacked nested fractions, powers,
-  // subscripts, roots, Greek symbols, ×, ÷, and adaptive brackets)
+  // TYPED-TO-LATEX CONVERTER (Used by Handwriting Preview & Fallback Inputs)
   // =========================================================================
   function typedToLatex(rawInput) {
     if (rawInput === null || rawInput === undefined) return '';
     let src = String(rawInput).trim();
     if (!src) return '';
 
-    // If user pasted raw LaTeX delimiters, strip outer delimiters cleanly
     src = src.replace(/^\\\(|\\\)$/g, '').replace(/^\\\[|\\\]$/g, '').trim();
 
-    // Pre-normalize LaTeX commands if present so AST parser handles both raw ASCII and LaTeX
     let norm = src
-      .replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '(($1)/($2))')
+      .replace(/\\d?t?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, '(($1)/($2))')
       .replace(/\\sqrt\s*\{([^{}]+)\}/g, 'sqrt($1)')
       .replace(/\\left\s*\(/g, '(')
       .replace(/\\right\s*\)/g, ')')
@@ -431,7 +950,6 @@ const App = (function () {
       if (Object.prototype.hasOwnProperty.call(GREEK_MAP, ident)) {
         return GREEK_MAP[ident];
       }
-      // Handle explicit underscore subscript: R_1, R_{12}, V_rms, X_L
       if (ident.includes('_')) {
         const idx = ident.indexOf('_');
         const base = ident.slice(0, idx);
@@ -439,22 +957,19 @@ const App = (function () {
         const baseTex = Object.prototype.hasOwnProperty.call(GREEK_MAP, base) ? GREEK_MAP[base] : base;
         return `${baseTex}_{${sub}}`;
       }
-      // Handle compact engineering subscripts: R1 -> R_{1}, XL -> X_{L}, XC -> X_{C}, Vrms -> V_{\text{rms}}
       const subMatch = ident.match(/^([A-Za-z])(\d+|[LCs]|[a-z]{2,4})$/);
-      if (subMatch && ident.toLowerCase() !== 'sin' && ident.toLowerCase() !== 'cos' && ident.toLowerCase() !== 'tan' && ident.toLowerCase() !== 'log' && ident.toLowerCase() !== 'ln' && ident.toLowerCase() !== 'exp') {
+      if (subMatch && !['sin', 'cos', 'tan', 'log', 'ln', 'exp'].includes(ident.toLowerCase())) {
         const base = subMatch[1];
         const sub = subMatch[2];
         const subTex = sub.length >= 2 && /[a-z]/.test(sub) ? `\\text{${sub}}` : sub;
         return `${base}_{${subTex}}`;
       }
-      const funcNames = ['sin', 'cos', 'tan', 'log', 'ln'];
-      if (funcNames.includes(ident.toLowerCase())) {
+      if (['sin', 'cos', 'tan', 'log', 'ln'].includes(ident.toLowerCase())) {
         return `\\${ident.toLowerCase()}`;
       }
       return ident;
     }
 
-    // Attempt full AST parse for clean stacked nested fractions
     try {
       const tokens = [];
       let i = 0;
@@ -476,7 +991,6 @@ const App = (function () {
           continue;
         }
         if (/[a-zA-Z]/.test(ch)) {
-          // Treat standalone 'x' between two numbers/10 as multiplication (e.g. 1.5x10^-3)
           if ((ch === 'x' || ch === 'X') && i > 0 && /\d|\)/.test(norm[i - 1]) && /^10\b/.test(norm.slice(i + 1).trim())) {
             tokens.push({ type: 'op', value: '*' });
             i++;
@@ -512,7 +1026,6 @@ const App = (function () {
 
       if (tokens.length === 0) return '';
 
-      // Insert implicit multiplication where appropriate (e.g., 2pi, 4pi^2 f_r^2 L, s(Ls + R))
       const stream = [];
       for (let k = 0; k < tokens.length; k++) {
         const cur = tokens[k];
@@ -656,7 +1169,6 @@ const App = (function () {
             return `${astToTex(node.lhs)} = ${astToTex(node.rhs)}`;
           case 'bin': {
             if (node.op === '/') {
-              // Unwrap outer parentheses in numerator & denominator because the fraction bar groups them
               const numTex = astToTex(unwrapParen(node.left));
               const denTex = astToTex(unwrapParen(node.right));
               return `\\frac{${numTex}}{${denTex}}`;
@@ -687,12 +1199,9 @@ const App = (function () {
       if (pos === stream.length) {
         return astToTex(ast);
       }
-    } catch (_) {
-      // Partial / in-progress input fallback while typing
-    }
+    } catch (_) {}
 
-    // Graceful partial-input LaTeX conversion while user is mid-expression
-    let fallback = norm
+    return norm
       .replace(/sqrt\(([^()]*)\)/g, '\\sqrt{$1}')
       .replace(/√([a-zA-Z0-9_.]+)/g, '\\sqrt{$1}')
       .replace(/\^\{([^}]*)\}/g, '^{$1}')
@@ -705,8 +1214,6 @@ const App = (function () {
       .replace(/\bOmega\b/g, '\\Omega ')
       .replace(/\btau\b/g, '\\tau ')
       .replace(/([A-Za-z])_([a-zA-Z0-9]+)/g, '$1_{$2}');
-
-    return fallback;
   }
 
   function renderLiveFormulaPreview(rawText, previewEl) {
@@ -738,16 +1245,15 @@ const App = (function () {
     if (raw === null || raw === undefined) return '';
     let s = String(raw).trim();
 
-    // Strip HTML tags and outer LaTeX delimiters
     s = s.replace(/<[^>]*>/g, ' ');
     s = s.replace(/\\\(|\\\)|\\\[|\\\]|\$\$/g, ' ').replace(/\$/g, ' ');
 
     // Remove trailing unit annotations like \text{ A}, \text{ V}, \text{ W}, \Omega on equations
     s = s.replace(/\\text\{\s*(?:A|V|W|Hz|F|H|s|rad\/s|dB|VA|VAR)\s*\}\s*$/i, '');
-    s = s.replace(/\\left|\\right|\\,|\\;|\\:|\\!|\\quad|\\qquad/g, '');
+    s = s.replace(/\\left|\\right|\\,|\\;|\\:|\\!|\\quad|\\qquad|\\\s+/g, '');
     s = s.replace(/\\text\{([^}]*)\}/g, '$1').replace(/\\mathrm\{([^}]*)\}/g, '$1');
+    s = s.replace(/\\d?t?frac/g, '\\frac');
 
-    // Normalize LaTeX symbols & operators
     s = s
       .replace(/\\times|×|·|\\cdot/g, '*')
       .replace(/\\div|÷/g, '/')
@@ -764,7 +1270,6 @@ const App = (function () {
       .replace(/\\sqrt\s*\{([^}]+)\}/g, 'sqrt($1)')
       .replace(/√([a-zA-Z0-9_.]+)/g, 'sqrt($1)');
 
-    // Iteratively convert nested \frac{num}{den} into canonical (num)/(den)
     let prev = '';
     while (prev !== s) {
       prev = s;
@@ -777,28 +1282,21 @@ const App = (function () {
       });
     }
 
-    // Normalize braces in exponents & subscripts: x^{2} -> x^2, e^{-3t} -> e^(-3t), R_{1} -> r1
     s = s
       .replace(/\^\{([+-]?[a-zA-Z0-9.]+)\}/g, '^$1')
       .replace(/\^\{([^{}]+)\}/g, '^($1)')
       .replace(/_\{([^{}]+)\}/g, '$1')
       .replace(/_([a-zA-Z0-9]+)/g, '$1');
 
-    // Remove all whitespace and lowercase
     s = s.replace(/\s+/g, '').toLowerCase();
-
-    // Normalize multiplication: remove explicit '*' between adjacent variables/numbers/parens
-    // so 2*s == 2s, s*(2s+6) == s(2s+6), i*r == ir
     s = s.replace(/\*/g, '');
 
-    // Strip redundant outer parentheses around single identifiers/numbers: (a) -> a, (10) -> 10
     let pPrev = '';
     while (pPrev !== s) {
       pPrev = s;
       s = s.replace(/\(([a-z0-9.]+)\)/g, '$1');
     }
 
-    // Strip wrapping outer parentheses around the entire expression or RHS of '='
     if (s.startsWith('(') && s.endsWith(')')) {
       s = s.slice(1, -1);
     }
@@ -821,8 +1319,6 @@ const App = (function () {
     if (!uNorm || !eNorm) return false;
     if (uNorm === eNorm) return true;
 
-    // If expected answer is an equation "LHS = RHS" (e.g., "v = ir" or "i(s) = 24/(s(2s+6))"),
-    // also accept if the user typed only the RHS expression when unambiguous
     const eqIdx = eNorm.indexOf('=');
     if (eqIdx > 0 && !uNorm.includes('=')) {
       const rhs = eNorm.slice(eqIdx + 1);
@@ -834,11 +1330,6 @@ const App = (function () {
 
   // =========================================================================
   // OPEN ANSWER SHAPE CLASSIFIER (Surveys every generated question)
-  // Returns one of:
-  //  - { type: 'single_numeric', label, baseUnit, expectedBaseValue, correctDisplay }
-  //  - { type: 'multi_numeric', parts: [{ label, baseUnit, expectedBaseValue }], orderIndependent, correctDisplay }
-  //  - { type: 'polar_complex', magUnit, expectedMagBase, expectedAngleDeg, correctDisplay }
-  //  - { type: 'formula_text', isFormula, correctDisplay }
   // =========================================================================
   const BASE_UNIT_SET = new Set([
     '', 'Hz', 'H', 'F', 'A', 'V', 'W', 'Ω', 'Ohm', 'Ohms', 'ohm', 'ohms',
@@ -888,7 +1379,6 @@ const App = (function () {
     let s = cleanLatexToPlain(segment);
     if (!s) return null;
 
-    // Extract optional leading variable label: e.g. "I = 5 A", "I_1 = 3.5 A", "V_{rms} = 230.0 V", "Δ = -14"
     let label = '';
     const eqMatch = s.match(/^([A-Za-zΔωτθφ][A-Za-z0-9_{}]*)\s*=\s*(.+)$/);
     if (eqMatch) {
@@ -896,13 +1386,10 @@ const App = (function () {
       s = eqMatch[2].trim();
     }
 
-    // Disallow equations/functions/algebraic expressions with variables like t, s, cos, sin, e^
     if (/\b(?:sin|cos|tan|log|ln)\b/i.test(s) || /\\frac/.test(s)) {
       return null;
     }
 
-    // Parse leading numeric value:
-    // Case 1: pure power of 10 (e.g. "10^{5}" or "10^-3")
     let numVal = NaN;
     let unitPart = '';
 
@@ -969,7 +1456,7 @@ const App = (function () {
     const correctText = correctOpt ? correctOpt.text : (questionObj.correctAnswer || '');
     const plain = cleanLatexToPlain(correctText);
 
-    // 1. Check Polar / Complex form: e.g. "50.00 ∠ 36.9deg Ω" or "50.00 Ω ∠ 36.9deg"
+    // 1. Polar / Complex form: e.g. "50.00 ∠ 36.9deg Ω" or "50.00 Ω ∠ 36.9deg"
     if (plain.includes('∠')) {
       const polarParts = plain.split('∠');
       if (polarParts.length === 2) {
@@ -977,7 +1464,6 @@ const App = (function () {
         const rightPart = polarParts[1].trim();
 
         const magParsed = parseSingleQuantityToken(leftPart);
-        // Right side has angle in deg plus optional trailing unit (e.g. "36.9deg Ω" or "36.9deg")
         const angMatch = rightPart.match(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*deg\s*(.*)$/i);
         if (magParsed && angMatch) {
           const angleDeg = parseFloat(angMatch[1]);
@@ -996,8 +1482,7 @@ const App = (function () {
       }
     }
 
-    // 2. Check Multi-Part Numeric answers separated by ',' or ' and '
-    // e.g. "220 V, 1100 W" or "I = 2 A and I = 5 A" or "S = 2000 VA, PF = 0.85, P = 1700 W"
+    // 2. Multi-Part Numeric answers separated by ',' or ' and '
     const hasMultiSep = plain.includes(',') || /\band\b/i.test(plain);
     if (hasMultiSep) {
       const rawSegments = plain.includes(',')
@@ -1007,7 +1492,6 @@ const App = (function () {
       if (rawSegments.length >= 2) {
         const parsedParts = rawSegments.map(seg => parseSingleQuantityToken(seg.trim()));
         if (parsedParts.every(p => p !== null)) {
-          // If all parts share the exact same non-empty label (e.g. quadratic roots "I = 2 A and I = 5 A"), allow any order
           const labels = parsedParts.map(p => p.label);
           const orderIndependent = !plain.includes(',') && labels[0] !== '' && labels.every(l => l === labels[0]);
 
@@ -1027,7 +1511,7 @@ const App = (function () {
       }
     }
 
-    // 3. Check Single Numeric Value
+    // 3. Single Numeric Value
     const singleParsed = parseSingleQuantityToken(plain);
     if (singleParsed) {
       return {
@@ -1050,16 +1534,13 @@ const App = (function () {
 
   function isWithinTolerance(actualVal, expectedVal, absFloor = 1e-12) {
     if (!isFinite(actualVal) || isNaN(actualVal)) return false;
-    // ±2% of the expected value, with only a tiny absolute floor so that
-    // nano-scale answers (e.g. 17 nF = 1.7e-8 F) are still graded properly:
-    // the old 0.05 floor accepted almost any small number as correct.
     const tol = Math.max(Math.abs(expectedVal) * 0.02, absFloor);
     return Math.abs(actualVal - expectedVal) <= tol;
   }
 
   // =========================================================================
   // OPEN ANSWER INPUT RENDERER & HANDWRITING LAUNCHER
-  // Shared across Lesson Practice, Spaced Learning, and Mock Exam
+  // Uses MathInputComponent (MathLive <math-field> + Virtual Keyboard)
   // =========================================================================
   const PREFIX_OPTIONS_HTML = `
     <option value="1e-12">p (pico, ×10⁻¹²)</option>
@@ -1070,6 +1551,22 @@ const App = (function () {
     <option value="1e3">k (kilo, ×10³)</option>
     <option value="1e6">M (Mega, ×10⁶)</option>
   `;
+
+  function buildPrefixSelectHTML(id, ariaLabel, selectedVal, changeHandler) {
+    const cleaned = PREFIX_OPTIONS_HTML
+      .replace('value="1" selected', 'value="1"')
+      .replace(`value="${selectedVal}"`, `value="${selectedVal}" selected`);
+    return `
+      <select
+        id="${id}"
+        aria-label="${escapeAttr(ariaLabel)}"
+        onchange="${changeHandler}"
+        class="bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2.5 text-xs sm:text-sm font-mono font-bold text-indigo-300 shrink-0"
+      >
+        ${cleaned}
+      </select>
+    `;
+  }
 
   function buildOpenInputHTML(spec, prefixId, savedDraft = null, isMockExam = false) {
     const enterHandler = isMockExam
@@ -1084,109 +1581,87 @@ const App = (function () {
       ? `<button type="button" id="${prefixId}-submit" onclick="App.saveExamOpenAnswer()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow transition shrink-0">Save Answer</button>`
       : `<button type="button" id="${prefixId}-submit" onclick="App.submitOpenAnswer()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm rounded-xl shadow transition shrink-0">Submit Answer</button>`;
 
-    const formatHint = `<p class="text-[11px] text-slate-400">You can type <span class="font-mono text-slate-300">1/2</span>, <span class="font-mono text-slate-300">10^-3</span>, <span class="font-mono text-slate-300">1.5×10^6</span>, or <span class="font-mono text-slate-300">√2</span>.</p>`;
+    const formatHint = `<p class="text-[11px] text-slate-400">Type or use the equation pad: fractions <span class="font-mono text-slate-300">1/2</span>, powers <span class="font-mono text-slate-300">10^-3</span>, <span class="font-mono text-slate-300">1.5×10^6</span>, <span class="font-mono text-slate-300">50%</span>, or <span class="font-mono text-slate-300">√2</span>.</p>`;
 
     if (spec.type === 'single_numeric') {
+      const defaultFieldId = `${prefixId}-val`;
       const unitHint = spec.baseUnit
         ? `Expected base unit: ${spec.baseUnit}${spec.label ? ` (${spec.label})` : ''}`
         : `Dimensionless value${spec.label ? ` (${spec.label})` : ''}`;
-      const val0 = savedDraft && savedDraft.rawText !== undefined ? savedDraft.rawText : '';
+      const val0 = savedDraft && savedDraft.latex !== undefined
+        ? savedDraft.latex
+        : (savedDraft && savedDraft.rawText !== undefined ? savedDraft.rawText : '');
       const pref0 = savedDraft && savedDraft.prefixVal ? savedDraft.prefixVal : '1';
 
       return `
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <label for="${prefixId}-val" class="text-xs font-bold uppercase tracking-wider text-indigo-300">
-            Numeric Answer (±2% tolerance)
-          </label>
-          <div class="flex items-center gap-2">
-            <span class="text-[11px] font-mono text-slate-400">${unitHint}</span>
-            <button type="button" onclick="App.openHandwritingForField('${prefixId}-val', '${prefixId}', ${isMockExam})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 flex items-center gap-1 transition">
-              <span>✍️</span> <span>Write by hand</span>
-            </button>
+          <div class="space-y-0.5">
+            <label for="${defaultFieldId}" class="block text-xs font-bold uppercase tracking-wider text-indigo-300">
+              Numeric Answer (±2% tolerance)
+            </label>
+            <span class="block text-[11px] font-mono text-slate-400">${unitHint}</span>
           </div>
+          ${MathInputComponent.renderControlBarHTML(prefixId, defaultFieldId, isMockExam)}
         </div>
 
         <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <input
-            type="text"
-            inputmode="text"
-            autocomplete="off"
-            id="${prefixId}-val"
-            value="${escapeAttr(val0)}"
-            placeholder="e.g. 42.5, 3/4, 1.5×10^-3..."
-            oninput="${changeHandler}"
-            onkeydown="${enterHandler}"
-            class="flex-grow bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-white"
-          />
-          <select
-            id="${prefixId}-prefix"
-            aria-label="SI Prefix"
-            onchange="${changeHandler}"
-            class="bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3 py-2.5 text-xs sm:text-sm font-mono font-bold text-indigo-300"
-          >
-            ${PREFIX_OPTIONS_HTML.replace(`value="${pref0}" selected`, `value="${pref0}" selected`).replace('value="1" selected', pref0 === '1' ? 'value="1" selected' : 'value="1"').replace(`value="${pref0}"`, `value="${pref0}" selected`)}
-          </select>
+          <div class="flex-grow min-w-0">
+            ${MathInputComponent.createFieldMarkup({
+              id: defaultFieldId,
+              ariaLabel: 'Numeric answer equation input',
+              placeholder: 'e.g. 42.5, 1/2, 1.5\\times 10^{-3}',
+              initialLatex: val0,
+              onChangeAttr: changeHandler,
+              onEnterAttr: enterHandler
+            })}
+          </div>
+          ${buildPrefixSelectHTML(`${prefixId}-prefix`, 'SI Prefix', pref0, changeHandler)}
           ${submitActionBtn}
         </div>
 
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
-          ${formatHint}
-          <div class="flex items-center gap-2 bg-slate-950/90 border border-slate-800 rounded-lg px-3 py-1.5 min-h-[34px]">
-            <span class="text-[10px] uppercase font-bold text-slate-500 shrink-0">Preview:</span>
-            <div id="${prefixId}-preview" class="text-sm text-amber-200 overflow-x-auto"></div>
-          </div>
-        </div>
+        <div class="pt-0.5">${formatHint}</div>
       `;
     }
 
     if (spec.type === 'multi_numeric') {
+      const defaultFieldId = `${prefixId}-part-0`;
       const partDrafts = (savedDraft && Array.isArray(savedDraft.parts)) ? savedDraft.parts : [];
       return `
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">
-            Multi-Part Numeric Answer (${spec.parts.length} Values • ±2% each)
-          </span>
-          <span class="text-[11px] font-mono text-slate-400">Enter each value in its labelled unit</span>
+          <div class="space-y-0.5">
+            <span class="block text-xs font-bold uppercase tracking-wider text-indigo-300">
+              Multi-Part Numeric Answer (${spec.parts.length} Values • ±2% each)
+            </span>
+            <span class="block text-[11px] font-mono text-slate-400">Enter each value in its labelled unit</span>
+          </div>
+          ${MathInputComponent.renderControlBarHTML(prefixId, defaultFieldId, isMockExam)}
         </div>
 
         <div class="grid gap-3 sm:grid-cols-${Math.min(spec.parts.length, 3)}">
           ${spec.parts.map((part, idx) => {
             const pDraft = partDrafts[idx] || {};
-            const vStr = pDraft.rawText !== undefined ? pDraft.rawText : '';
+            const vStr = pDraft.latex !== undefined
+              ? pDraft.latex
+              : (pDraft.rawText !== undefined ? pDraft.rawText : '');
             const pSel = pDraft.prefixVal || '1';
             const partLabelText = part.baseUnit
               ? `${part.label} (${part.baseUnit})`
               : `${part.label}`;
+            const partFieldId = `${prefixId}-part-${idx}`;
             return `
               <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
-                <div class="flex items-center justify-between gap-1">
-                  <label for="${prefixId}-part-${idx}" class="text-xs font-bold text-slate-200">${partLabelText}</label>
-                  <button type="button" onclick="App.openHandwritingForField('${prefixId}-part-${idx}', '${prefixId}', ${isMockExam})" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold transition">
-                    ✍️ Hand
-                  </button>
+                <label for="${partFieldId}" class="block text-xs font-bold text-slate-200">${partLabelText}</label>
+                <div class="flex flex-col gap-2">
+                  ${MathInputComponent.createFieldMarkup({
+                    id: partFieldId,
+                    ariaLabel: partLabelText,
+                    placeholder: 'Enter value...',
+                    initialLatex: vStr,
+                    onChangeAttr: changeHandler,
+                    onEnterAttr: enterHandler
+                  })}
+                  ${buildPrefixSelectHTML(`${prefixId}-part-prefix-${idx}`, `SI Prefix for ${partLabelText}`, pSel, changeHandler)}
                 </div>
-                <div class="flex gap-1.5">
-                  <input
-                    type="text"
-                    inputmode="text"
-                    autocomplete="off"
-                    id="${prefixId}-part-${idx}"
-                    value="${escapeAttr(vStr)}"
-                    placeholder="Value..."
-                    oninput="${changeHandler}"
-                    onkeydown="${enterHandler}"
-                    class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2.5 py-2 text-xs sm:text-sm font-mono text-white"
-                  />
-                  <select
-                    id="${prefixId}-part-prefix-${idx}"
-                    aria-label="SI Prefix for ${escapeAttr(partLabelText)}"
-                    onchange="${changeHandler}"
-                    class="bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-2 text-xs font-mono font-bold text-indigo-300 shrink-0"
-                  >
-                    ${PREFIX_OPTIONS_HTML.replace('value="1" selected', pSel === '1' ? 'value="1" selected' : 'value="1"').replace(`value="${pSel}"`, `value="${pSel}" selected`)}
-                  </select>
-                </div>
-                <div id="${prefixId}-part-preview-${idx}" class="text-xs text-amber-200 min-h-[22px] px-1 overflow-x-auto"></div>
               </div>
             `;
           }).join('')}
@@ -1200,75 +1675,58 @@ const App = (function () {
     }
 
     if (spec.type === 'polar_complex') {
-      const magStr = savedDraft && savedDraft.magText !== undefined ? savedDraft.magText : '';
+      const defaultFieldId = `${prefixId}-mag`;
+      const magStr = savedDraft && savedDraft.magLatex !== undefined
+        ? savedDraft.magLatex
+        : (savedDraft && savedDraft.magText !== undefined ? savedDraft.magText : '');
       const magPref = savedDraft && savedDraft.magPrefix ? savedDraft.magPrefix : '1';
-      const angStr = savedDraft && savedDraft.angleText !== undefined ? savedDraft.angleText : '';
+      const angStr = savedDraft && savedDraft.angleLatex !== undefined
+        ? savedDraft.angleLatex
+        : (savedDraft && savedDraft.angleText !== undefined ? savedDraft.angleText : '');
 
       return `
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">
-            Polar Vector Answer (Magnitude & Angle • ±2% tolerance)
-          </span>
-          <span class="text-[11px] font-mono text-slate-400">${spec.magUnit ? `Magnitude unit: ${spec.magUnit}` : ''}</span>
+          <div class="space-y-0.5">
+            <span class="block text-xs font-bold uppercase tracking-wider text-indigo-300">
+              Polar Vector Answer (Magnitude & Angle • ±2% tolerance)
+            </span>
+            <span class="block text-[11px] font-mono text-slate-400">${spec.magUnit ? `Magnitude unit: ${spec.magUnit}` : ''}</span>
+          </div>
+          ${MathInputComponent.renderControlBarHTML(prefixId, defaultFieldId, isMockExam)}
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
           <!-- Magnitude Field -->
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
-            <div class="flex items-center justify-between gap-1">
-              <label for="${prefixId}-mag" class="text-xs font-bold text-slate-200">
-                Magnitude |Z| ${spec.magUnit ? `(${spec.magUnit})` : ''}
-              </label>
-              <button type="button" onclick="App.openHandwritingForField('${prefixId}-mag', '${prefixId}', ${isMockExam})" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold transition">
-                ✍️ Hand
-              </button>
+            <label for="${prefixId}-mag" class="block text-xs font-bold text-slate-200">
+              Magnitude |Z| ${spec.magUnit ? `(${spec.magUnit})` : ''}
+            </label>
+            <div class="flex flex-col gap-2">
+              ${MathInputComponent.createFieldMarkup({
+                id: `${prefixId}-mag`,
+                ariaLabel: 'Polar magnitude',
+                placeholder: 'e.g. 50 or \\sqrt{2500}',
+                initialLatex: magStr,
+                onChangeAttr: changeHandler,
+                onEnterAttr: enterHandler
+              })}
+              ${buildPrefixSelectHTML(`${prefixId}-mag-prefix`, 'Magnitude SI Prefix', magPref, changeHandler)}
             </div>
-            <div class="flex gap-1.5">
-              <input
-                type="text"
-                inputmode="text"
-                autocomplete="off"
-                id="${prefixId}-mag"
-                value="${escapeAttr(magStr)}"
-                placeholder="e.g. 50 or √2500"
-                oninput="${changeHandler}"
-                onkeydown="${enterHandler}"
-                class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3 py-2 text-sm font-mono text-white"
-              />
-              <select
-                id="${prefixId}-mag-prefix"
-                aria-label="Magnitude SI Prefix"
-                onchange="${changeHandler}"
-                class="bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-2 py-2 text-xs font-mono font-bold text-indigo-300 shrink-0"
-              >
-                ${PREFIX_OPTIONS_HTML.replace('value="1" selected', magPref === '1' ? 'value="1" selected' : 'value="1"').replace(`value="${magPref}"`, `value="${magPref}" selected`)}
-              </select>
-            </div>
-            <div id="${prefixId}-mag-preview" class="text-xs text-amber-200 min-h-[22px] px-1 overflow-x-auto"></div>
           </div>
 
           <!-- Angle Field (Degrees) -->
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
-            <div class="flex items-center justify-between gap-1">
-              <label for="${prefixId}-ang" class="text-xs font-bold text-slate-200">
-                Phase Angle θ (degrees °)
-              </label>
-              <button type="button" onclick="App.openHandwritingForField('${prefixId}-ang', '${prefixId}', ${isMockExam})" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 font-bold transition">
-                ✍️ Hand
-              </button>
-            </div>
-            <input
-              type="text"
-              inputmode="text"
-              autocomplete="off"
-              id="${prefixId}-ang"
-              value="${escapeAttr(angStr)}"
-              placeholder="e.g. 36.87 or -53.1"
-              oninput="${changeHandler}"
-              onkeydown="${enterHandler}"
-              class="w-full bg-slate-900 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-lg px-3 py-2 text-sm font-mono text-white"
-            />
-            <div id="${prefixId}-ang-preview" class="text-xs text-amber-200 min-h-[22px] px-1 overflow-x-auto"></div>
+            <label for="${prefixId}-ang" class="block text-xs font-bold text-slate-200">
+              Phase Angle θ (degrees °)
+            </label>
+            ${MathInputComponent.createFieldMarkup({
+              id: `${prefixId}-ang`,
+              ariaLabel: 'Phase angle in degrees',
+              placeholder: 'e.g. 36.87 or -53.1',
+              initialLatex: angStr,
+              onChangeAttr: changeHandler,
+              onEnterAttr: enterHandler
+            })}
           </div>
         </div>
 
@@ -1280,42 +1738,37 @@ const App = (function () {
     }
 
     // Default: formula_text (Formula, rearranged equation, word, concept, true/false)
-    const textVal = savedDraft && savedDraft.rawText !== undefined ? savedDraft.rawText : '';
+    const defaultFieldId = `${prefixId}-text`;
+    const textVal = savedDraft && savedDraft.latex !== undefined
+      ? savedDraft.latex
+      : (savedDraft && savedDraft.rawText !== undefined ? savedDraft.rawText : '');
     return `
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <label for="${prefixId}-text" class="text-xs font-bold uppercase tracking-wider text-indigo-300">
+        <label for="${defaultFieldId}" class="text-xs font-bold uppercase tracking-wider text-indigo-300">
           ${spec.isFormula ? 'Formula / Algebraic Answer' : 'Concept / Text Answer'}
         </label>
-        <button type="button" onclick="App.openHandwritingForField('${prefixId}-text', '${prefixId}', ${isMockExam})" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 flex items-center gap-1 transition">
-          <span>✍️</span> <span>Write by hand</span>
-        </button>
+        ${MathInputComponent.renderControlBarHTML(prefixId, defaultFieldId, isMockExam)}
       </div>
 
       <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-        <input
-          type="text"
-          autocomplete="off"
-          id="${prefixId}-text"
-          value="${escapeAttr(textVal)}"
-          placeholder="${spec.isFormula ? 'e.g. R = 1/(1/R1 + 1/R2) or 10/(s+3)' : 'Type your answer...'}"
-          oninput="${changeHandler}"
-          onkeydown="${enterHandler}"
-          class="flex-grow bg-slate-950 border border-slate-700 focus:border-indigo-500 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-white"
-        />
+        <div class="flex-grow min-w-0">
+          ${MathInputComponent.createFieldMarkup({
+            id: defaultFieldId,
+            ariaLabel: spec.isFormula ? 'Formula answer input' : 'Concept or text answer input',
+            placeholder: spec.isFormula ? 'Write formula or rearranged equation...' : 'Type your answer...',
+            initialLatex: textVal,
+            onChangeAttr: changeHandler,
+            onEnterAttr: enterHandler
+          })}
+        </div>
         ${submitActionBtn}
       </div>
 
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
-        <p class="text-[11px] text-slate-400">
-          ${spec.isFormula
-            ? 'Supports fractions <span class="font-mono text-slate-300">a/b</span>, nested fractions, powers <span class="font-mono text-slate-300">x^2</span>, subscripts <span class="font-mono text-slate-300">R_1</span>, roots <span class="font-mono text-slate-300">√</span>, and Greek symbols.'
-            : 'Case-insensitive and whitespace-insensitive comparison.'}
-        </p>
-        <div class="flex items-center gap-2 bg-slate-950/90 border border-slate-800 rounded-lg px-3 py-1.5 min-h-[36px]">
-          <span class="text-[10px] uppercase font-bold text-slate-500 shrink-0">Live Preview:</span>
-          <div id="${prefixId}-preview" class="text-sm sm:text-base text-amber-200 overflow-x-auto"></div>
-        </div>
-      </div>
+      <p class="text-[11px] text-slate-400">
+        ${spec.isFormula
+          ? 'Use the visual equation pad or keyboard for stacked fractions, powers, subscripts, roots, and Greek symbols.'
+          : 'Case-insensitive and whitespace-insensitive comparison.'}
+      </p>
     `;
   }
 
@@ -1327,53 +1780,49 @@ const App = (function () {
       .replace(/>/g, '&gt;');
   }
 
-  function refreshAllPreviewsForPrefix(prefixId, spec) {
-    if (!spec) return;
-    if (spec.type === 'single_numeric') {
-      const inp = document.getElementById(`${prefixId}-val`);
-      const prev = document.getElementById(`${prefixId}-preview`);
-      if (inp && prev) renderLiveFormulaPreview(inp.value, prev);
-    } else if (spec.type === 'multi_numeric') {
-      spec.parts.forEach((_, idx) => {
-        const inp = document.getElementById(`${prefixId}-part-${idx}`);
-        const prev = document.getElementById(`${prefixId}-part-preview-${idx}`);
-        if (inp && prev) renderLiveFormulaPreview(inp.value, prev);
-      });
-    } else if (spec.type === 'polar_complex') {
-      const magInp = document.getElementById(`${prefixId}-mag`);
-      const magPrev = document.getElementById(`${prefixId}-mag-preview`);
-      const angInp = document.getElementById(`${prefixId}-ang`);
-      const angPrev = document.getElementById(`${prefixId}-ang-preview`);
-      if (magInp && magPrev) renderLiveFormulaPreview(magInp.value, magPrev);
-      if (angInp && angPrev) renderLiveFormulaPreview(angInp.value, angPrev);
-    } else {
-      const txtInp = document.getElementById(`${prefixId}-text`);
-      const prev = document.getElementById(`${prefixId}-preview`);
-      if (txtInp && prev) renderLiveFormulaPreview(txtInp.value, prev);
-    }
+  function escapeHtmlContent(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   }
 
   function onOpenInputChanged(prefixId, isMockExam) {
-    const spec = isMockExam
-      ? (examState.questions[examState.currentIndex]?.answerSpec || null)
-      : (quizQuestions[currentQuizIndex]?.answerSpec || null);
-
-    refreshAllPreviewsForPrefix(prefixId, spec);
+    // Update fallback preview if MathLive failed to load
+    if (!MathInputComponent.isAvailable()) {
+      const container = document.getElementById(isMockExam ? 'exam-open-answer-container' : 'quiz-open-answer-container');
+      if (container) {
+        container.querySelectorAll('input[id^="' + prefixId + '"]').forEach((inp) => {
+          const fbPrev = document.getElementById(`${inp.id}-fallback-preview`);
+          if (fbPrev) renderLiveFormulaPreview(inp.value, fbPrev);
+        });
+      }
+    }
 
     if (isMockExam && examState.active) {
       captureCurrentExamDraft(false);
     }
   }
 
-  function openHandwritingForField(inputId, prefixId, isMockExam) {
-    const targetInput = document.getElementById(inputId);
-    if (!targetInput || targetInput.disabled) return;
+  function mathFieldAction(prefixId, fallbackFieldId, action, isMockExam) {
+    MathInputComponent.executeAction(prefixId, fallbackFieldId, action, isMockExam);
+  }
+
+  function toggleMathKeyboard(prefixId, fallbackFieldId) {
+    MathInputComponent.toggleKeyboard(prefixId, fallbackFieldId);
+  }
+
+  function openHandwritingForField(prefixId, fallbackFieldId, isMockExam) {
+    const targetField = MathInputComponent.getTargetField(prefixId, fallbackFieldId);
+    if (!targetField || targetField.disabled || targetField.readOnly || targetField.classList.contains('is-disabled')) return;
     if (!window.HandwritingModule || typeof HandwritingModule.open !== 'function') return;
 
-    HandwritingModule.open(targetInput.value, (recognizedText) => {
-      targetInput.value = recognizedText;
+    MathInputComponent.hideKeyboardIfOpen();
+    const currentLatex = MathInputComponent.getLatex(targetField);
+
+    HandwritingModule.open(currentLatex, (recognizedText) => {
+      MathInputComponent.setLatex(targetField, recognizedText);
       onOpenInputChanged(prefixId, isMockExam);
-      targetInput.focus();
     });
   }
 
@@ -1393,21 +1842,22 @@ const App = (function () {
       const pref = document.getElementById(`${prefixId}-prefix`);
       if (!inp || !pref) return { valid: false, focusEl: inp };
 
-      const rawText = inp.value.trim();
-      const parsedVal = evaluateNumericExpression(rawText);
+      const latexStr = MathInputComponent.getLatex(inp);
+      const mathJson = MathInputComponent.getMathJson(inp, latexStr);
+      const parsedVal = evaluateNumericExpression(latexStr, { treatPercentAsUnit: spec.baseUnit === '%' });
       if (isNaN(parsedVal)) return { valid: false, focusEl: inp };
 
       const mult = parseFloat(pref.value) || 1;
       const userBase = parsedVal * mult;
       const isCorrect = isWithinTolerance(userBase, spec.expectedBaseValue);
       const sym = prefixLabelMap[pref.value] ?? '';
-      const displayStr = `${rawText} ${sym}${spec.baseUnit}`.trim();
+      const displayStr = `\\(${latexStr}\\) ${sym}${spec.baseUnit}`.trim();
 
       return {
         valid: true,
         isCorrect,
         userAnswerDisplay: displayStr,
-        draft: { rawText, prefixVal: pref.value }
+        draft: { latex: latexStr, mathJson, rawText: latexStr, prefixVal: pref.value }
       };
     }
 
@@ -1422,16 +1872,17 @@ const App = (function () {
         const pref = document.getElementById(`${prefixId}-part-prefix-${i}`);
         if (!inp || !pref) return { valid: false, focusEl: inp };
 
-        const rawText = inp.value.trim();
-        const parsedVal = evaluateNumericExpression(rawText);
+        const latexStr = MathInputComponent.getLatex(inp);
+        const mathJson = MathInputComponent.getMathJson(inp, latexStr);
+        const parsedVal = evaluateNumericExpression(latexStr, { treatPercentAsUnit: part.baseUnit === '%' });
         if (isNaN(parsedVal)) return { valid: false, focusEl: inp };
 
         const mult = parseFloat(pref.value) || 1;
         userBaseValues.push(parsedVal * mult);
         const sym = prefixLabelMap[pref.value] ?? '';
         const lbl = part.label ? `${part.label} = ` : '';
-        displayParts.push(`${lbl}${rawText} ${sym}${part.baseUnit}`.trim());
-        draftParts.push({ rawText, prefixVal: pref.value });
+        displayParts.push(`${lbl}\\(${latexStr}\\) ${sym}${part.baseUnit}`.trim());
+        draftParts.push({ latex: latexStr, mathJson, rawText: latexStr, prefixVal: pref.value });
       }
 
       let isCorrect = false;
@@ -1463,12 +1914,14 @@ const App = (function () {
       const angInp = document.getElementById(`${prefixId}-ang`);
       if (!magInp || !magPref || !angInp) return { valid: false, focusEl: magInp };
 
-      const magText = magInp.value.trim();
-      const magVal = evaluateNumericExpression(magText);
+      const magLatex = MathInputComponent.getLatex(magInp);
+      const magMathJson = MathInputComponent.getMathJson(magInp, magLatex);
+      const magVal = evaluateNumericExpression(magLatex);
       if (isNaN(magVal)) return { valid: false, focusEl: magInp };
 
-      const angText = angInp.value.trim();
-      const angVal = evaluateNumericExpression(angText);
+      const angLatex = MathInputComponent.getLatex(angInp);
+      const angMathJson = MathInputComponent.getMathJson(angInp, angLatex);
+      const angVal = evaluateNumericExpression(angLatex);
       if (isNaN(angVal)) return { valid: false, focusEl: angInp };
 
       const mult = parseFloat(magPref.value) || 1;
@@ -1478,37 +1931,45 @@ const App = (function () {
       const isCorrect = magOk && angOk;
 
       const sym = prefixLabelMap[magPref.value] ?? '';
-      const displayStr = `${magText} ${sym}${spec.magUnit} ∠ ${angText}°`.replace(/\s+/g, ' ').trim();
+      const displayStr = `\\(${magLatex}\\) ${sym}${spec.magUnit} \\(\\angle\\) \\(${angLatex}^\\circ\\)`.replace(/\s+/g, ' ').trim();
 
       return {
         valid: true,
         isCorrect,
         userAnswerDisplay: displayStr,
-        draft: { magText, magPrefix: magPref.value, angleText: angText }
+        draft: {
+          magLatex,
+          magMathJson,
+          magText: magLatex,
+          magPrefix: magPref.value,
+          angleLatex: angLatex,
+          angleMathJson: angMathJson,
+          angleText: angLatex
+        }
       };
     }
 
     // formula_text
     const txtInp = document.getElementById(`${prefixId}-text`);
     if (!txtInp) return { valid: false, focusEl: txtInp };
-    const rawText = txtInp.value.trim();
-    if (!rawText) return { valid: false, focusEl: txtInp };
+    const latexStr = MathInputComponent.getLatex(txtInp);
+    if (isExpressionIncomplete(latexStr)) return { valid: false, focusEl: txtInp };
 
-    const isCorrect = compareFormulaOrText(rawText, spec.correctDisplay);
+    const mathJson = MathInputComponent.getMathJson(txtInp, latexStr);
+    const isCorrect = compareFormulaOrText(latexStr, spec.correctDisplay);
+    const displayStr = spec.isFormula ? `\\(${latexStr}\\)` : latexStr;
+
     return {
       valid: true,
       isCorrect,
-      userAnswerDisplay: rawText,
-      draft: { rawText }
+      userAnswerDisplay: displayStr,
+      draft: { latex: latexStr, mathJson, rawText: latexStr }
     };
   }
 
-  function disableOpenInputs(prefixId) {
-    const container = document.getElementById(prefixId)?.parentElement || document.getElementById('quiz-open-answer-container');
-    if (!container) return;
-    container.querySelectorAll('input, select, button').forEach(el => {
-      el.disabled = true;
-    });
+  function disableOpenInputs(containerId) {
+    const container = document.getElementById(containerId);
+    MathInputComponent.disableAll(container);
   }
 
   // =========================================================================
@@ -1809,6 +2270,7 @@ const App = (function () {
   // NAVIGATION VIEWS & EXAM LOCK GUARD
   // =========================================================================
   function hideAllViews() {
+    MathInputComponent.hideKeyboardIfOpen();
     document.getElementById('view-topic-list')?.classList.add('hidden');
     document.getElementById('view-lesson')?.classList.add('hidden');
     document.getElementById('view-spaced')?.classList.add('hidden');
@@ -2094,6 +2556,7 @@ const App = (function () {
 
   function switchTab(tab, persist = true) {
     if (!confirmAbandonExam()) return;
+    MathInputComponent.hideKeyboardIfOpen();
     state.currentTab = tab;
     if (persist) StorageModule.saveState(state);
 
@@ -2295,7 +2758,7 @@ const App = (function () {
   }
 
   // =========================================================================
-  // TIMED HNC MOCK EXAM MODE (20 Qs • 60 Minutes • Open Answer Inputs)
+  // TIMED HNC MOCK EXAM MODE (20 Qs • 60 Minutes • Open Equation Inputs)
   // =========================================================================
   function showMockExamSetup() {
     if (!confirmAbandonExam()) return;
@@ -2318,7 +2781,7 @@ const App = (function () {
             </div>
             <h2 class="text-xl sm:text-2xl font-black text-white">📝 Timed Engineering Maths Mock Exam</h2>
             <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Work out every answer and enter it directly—no multiple-choice hints. Solutions are withheld until final submission, navigation outside the exam is locked, and attempted questions automatically update your Mastery & Spaced Learning profile.
+              Work out every answer and enter it using the structured mathematical equation editor—no multiple-choice hints. Solutions are withheld until final submission, navigation outside the exam is locked, and attempted questions automatically update your Mastery & Spaced Learning profile.
             </p>
           </div>
 
@@ -2354,7 +2817,7 @@ const App = (function () {
             </div>
             <div class="flex items-start gap-2">
               <span class="text-indigo-400 font-bold">✏️</span>
-              <span><strong>Open Inputs & Handwriting:</strong> Type fractions, powers, formulas, or write by hand.</span>
+              <span><strong>Visual Equation Editor:</strong> Build stacked fractions, roots, powers, or write by hand.</span>
             </div>
             <div class="flex items-start gap-2">
               <span class="text-rose-400 font-bold">🔒</span>
@@ -2523,7 +2986,7 @@ const App = (function () {
           <!-- SCRATCHPAD SLOT (Shared whiteboard with PNG export & fullscreen) -->
           <div id="exam-scratchpad-slot"></div>
 
-          <!-- OPEN ANSWER INPUT CONTAINER (No correctness feedback during exam) -->
+          <!-- STRUCTURED MATHLIVE EQUATION EDITOR CONTAINER (No correctness feedback during exam) -->
           <div id="exam-open-answer-container" class="bg-slate-900/95 p-4 sm:p-5 rounded-xl border border-indigo-500/40 space-y-3.5"></div>
 
           <!-- Previous / Next / Submit Footer -->
@@ -2644,33 +3107,46 @@ const App = (function () {
     if (!q || !q.answerSpec) return;
 
     const spec = q.answerSpec;
-    // Save raw draft fields regardless of whether expression is complete yet
     if (spec.type === 'single_numeric') {
       const inp = document.getElementById('exam-ans-val');
       const pref = document.getElementById('exam-ans-prefix');
       if (inp && pref) {
-        q.userDraft = { rawText: inp.value, prefixVal: pref.value };
+        const latex = MathInputComponent.getLatex(inp);
+        const mathJson = MathInputComponent.getMathJson(inp, latex);
+        q.userDraft = { latex, mathJson, rawText: latex, prefixVal: pref.value };
       }
     } else if (spec.type === 'multi_numeric') {
       const parts = spec.parts.map((_, pIdx) => {
         const inp = document.getElementById(`exam-ans-part-${pIdx}`);
         const pref = document.getElementById(`exam-ans-part-prefix-${pIdx}`);
-        return { rawText: inp ? inp.value : '', prefixVal: pref ? pref.value : '1' };
+        const latex = inp ? MathInputComponent.getLatex(inp) : '';
+        const mathJson = inp ? MathInputComponent.getMathJson(inp, latex) : null;
+        return { latex, mathJson, rawText: latex, prefixVal: pref ? pref.value : '1' };
       });
       q.userDraft = { parts };
     } else if (spec.type === 'polar_complex') {
       const magInp = document.getElementById('exam-ans-mag');
       const magPref = document.getElementById('exam-ans-mag-prefix');
       const angInp = document.getElementById('exam-ans-ang');
+      const magLatex = magInp ? MathInputComponent.getLatex(magInp) : '';
+      const magMathJson = magInp ? MathInputComponent.getMathJson(magInp, magLatex) : null;
+      const angleLatex = angInp ? MathInputComponent.getLatex(angInp) : '';
+      const angleMathJson = angInp ? MathInputComponent.getMathJson(angInp, angleLatex) : null;
       q.userDraft = {
-        magText: magInp ? magInp.value : '',
+        magLatex,
+        magMathJson,
+        magText: magLatex,
         magPrefix: magPref ? magPref.value : '1',
-        angleText: angInp ? angInp.value : ''
+        angleLatex,
+        angleMathJson,
+        angleText: angleLatex
       };
     } else {
       const txtInp = document.getElementById('exam-ans-text');
       if (txtInp) {
-        q.userDraft = { rawText: txtInp.value };
+        const latex = MathInputComponent.getLatex(txtInp);
+        const mathJson = MathInputComponent.getMathJson(txtInp, latex);
+        q.userDraft = { latex, mathJson, rawText: latex };
       }
     }
 
@@ -2705,6 +3181,7 @@ const App = (function () {
     if (targetIdx < 0 || targetIdx >= examState.questions.length) return;
 
     captureCurrentExamDraft(false);
+    MathInputComponent.hideKeyboardIfOpen();
 
     if (window.Scratchpad && typeof Scratchpad.getStrokes === 'function') {
       examState.scratchpadStrokes[examState.currentIndex] = Scratchpad.getStrokes();
@@ -2776,11 +3253,12 @@ const App = (function () {
       }
     }
 
-    // Render Open Answer Input (NO correctness feedback during exam)
+    // Render Open Answer MathLive Input (NO correctness feedback during exam)
     const openAnsBox = document.getElementById('exam-open-answer-container');
     if (openAnsBox) {
+      const defaultFieldId = getDefaultFieldIdForSpec('exam-ans', q.answerSpec);
       openAnsBox.innerHTML = buildOpenInputHTML(q.answerSpec, 'exam-ans', q.userDraft, true);
-      refreshAllPreviewsForPrefix('exam-ans', q.answerSpec);
+      MathInputComponent.bindFields(openAnsBox, 'exam-ans', defaultFieldId, true);
     }
 
     if (window.Scratchpad && typeof Scratchpad.setStrokes === 'function') {
@@ -2804,6 +3282,14 @@ const App = (function () {
 
     const examContainer = document.getElementById('view-exam');
     if (examContainer) renderMath(examContainer);
+  }
+
+  function getDefaultFieldIdForSpec(prefixId, spec) {
+    if (!spec) return `${prefixId}-val`;
+    if (spec.type === 'single_numeric') return `${prefixId}-val`;
+    if (spec.type === 'multi_numeric') return `${prefixId}-part-0`;
+    if (spec.type === 'polar_complex') return `${prefixId}-mag`;
+    return `${prefixId}-text`;
   }
 
   function confirmSubmitExam() {
@@ -2830,6 +3316,7 @@ const App = (function () {
     stopExamTimer();
     examState.active = false;
     setExamHeaderLockUI(false);
+    MathInputComponent.hideKeyboardIfOpen();
 
     if (window.Scratchpad && typeof Scratchpad.exitFullScreenIfActive === 'function') {
       Scratchpad.exitFullScreenIfActive();
@@ -3029,7 +3516,7 @@ const App = (function () {
                   <div class="grid gap-2 sm:grid-cols-2 text-xs">
                     <div class="p-3 rounded-lg border ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : (wasAnswered ? 'bg-rose-950/40 border-rose-500/40 text-rose-200' : 'bg-slate-950 border-slate-800 text-slate-400')}">
                       <div class="font-bold uppercase text-[10px] opacity-80 mb-1">Your Answer:</div>
-                      <div class="font-mono">${wasAnswered ? q.userAnswerDisplay : 'No answer entered'}</div>
+                      <div>${wasAnswered ? q.userAnswerDisplay : 'No answer entered'}</div>
                     </div>
                     <div class="p-3 rounded-lg border bg-emerald-950/30 border-emerald-500/40 text-emerald-200">
                       <div class="font-bold uppercase text-[10px] opacity-80 mb-1">Correct Answer:</div>
@@ -3088,6 +3575,7 @@ const App = (function () {
   function renderQuizQuestion() {
     mountScratchpad('practice-scratchpad-slot');
     currentQuestionAnswered = false;
+    MathInputComponent.hideKeyboardIfOpen();
 
     const q = quizQuestions[currentQuizIndex];
     if (!q.answerSpec) {
@@ -3160,7 +3648,7 @@ const App = (function () {
       }
     }
 
-    // Render Open Answer Input
+    // Render Structured MathLive Equation Editor Input
     const openBox = document.getElementById('quiz-open-answer-container');
     const summaryBox = document.getElementById('quiz-round-summary');
     if (summaryBox) {
@@ -3168,9 +3656,10 @@ const App = (function () {
       summaryBox.innerHTML = '';
     }
     if (openBox) {
+      const defaultFieldId = getDefaultFieldIdForSpec('quiz-ans', spec);
       openBox.classList.remove('hidden');
       openBox.innerHTML = buildOpenInputHTML(spec, 'quiz-ans', null, false);
-      refreshAllPreviewsForPrefix('quiz-ans', spec);
+      MathInputComponent.bindFields(openBox, 'quiz-ans', defaultFieldId, false);
     }
 
     document.getElementById('quiz-explanation')?.classList.add('hidden');
@@ -3192,12 +3681,15 @@ const App = (function () {
 
     const evalRes = evaluateOpenSubmission(spec, 'quiz-ans');
     if (!evalRes.valid) {
-      if (evalRes.focusEl) evalRes.focusEl.focus();
+      if (evalRes.focusEl && typeof evalRes.focusEl.focus === 'function') {
+        evalRes.focusEl.focus();
+      }
       return;
     }
 
+    q.userDraft = evalRes.draft;
     currentQuestionAnswered = true;
-    disableOpenInputs('quiz-ans');
+    disableOpenInputs('quiz-open-answer-container');
 
     finalizeQuizAnswer(evalRes.isCorrect, {
       userAnswerDisplay: evalRes.userAnswerDisplay,
@@ -3234,7 +3726,7 @@ const App = (function () {
         <div class="grid gap-2 sm:grid-cols-2 text-xs pt-1">
           <div class="p-2.5 rounded-lg border ${isCorrect ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200' : 'bg-rose-950/40 border-rose-500/40 text-rose-200'}">
             <span class="font-bold uppercase text-[10px] opacity-80 block">Your Entry:</span>
-            <span class="font-mono font-bold">${answerSummary.userAnswerDisplay}</span>
+            <span class="font-semibold">${answerSummary.userAnswerDisplay}</span>
           </div>
           <div class="p-2.5 rounded-lg border bg-emerald-950/30 border-emerald-500/40 text-emerald-200">
             <span class="font-bold uppercase text-[10px] opacity-80 block">Correct Answer:</span>
@@ -3276,6 +3768,7 @@ const App = (function () {
       currentQuizIndex += 1;
       renderQuizQuestion();
     } else {
+      MathInputComponent.hideKeyboardIfOpen();
       const openBox = document.getElementById('quiz-open-answer-container');
       const summaryBox = document.getElementById('quiz-round-summary');
       if (openBox) openBox.classList.add('hidden');
@@ -3350,6 +3843,33 @@ const App = (function () {
     }
   }
 
+  // =========================================================================
+  // INITIALISATION (Called at the end of the IIFE; always lands on home page)
+  // =========================================================================
+  function init() {
+    MathInputComponent.configureGlobal();
+    updateScoreDisplay();
+    updateSpacedBadge();
+    updateThemeButtonUI();
+    populateQuickTopicDropdown();
+    filterCurriculum(state.currentFilter);
+    updateResumeButton();
+
+    // Always land on the home directory page on load
+    showTopicList();
+
+    if (typeof StorageModule.initAuthWatcher === 'function') {
+      StorageModule.initAuthWatcher((restoredState) => {
+        state = restoredState;
+        updateScoreDisplay();
+        updateSpacedBadge();
+        updateThemeButtonUI();
+        updateResumeButton();
+        refreshCurrentViewTheme();
+      });
+    }
+  }
+
   // Initialize at the end of the IIFE once all functions are defined
   if (document.readyState === 'loading') {
     window.addEventListener('DOMContentLoaded', init);
@@ -3365,6 +3885,8 @@ const App = (function () {
     switchTab,
     submitOpenAnswer,
     onOpenInputChanged,
+    mathFieldAction,
+    toggleMathKeyboard,
     openHandwritingForField,
     renderLiveFormulaPreview,
     typedToLatex,

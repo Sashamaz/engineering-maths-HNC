@@ -1,6 +1,7 @@
 // Compact regression test: app still loads and works with the PWA index.html edits.
-// Open-answer mode: the quiz renders one open-answer input (never MCQ options)
-// and a correct typed answer updates mastery.
+// MathLive era: the quiz renders a <math-field> (or the plain text fallback
+// if MathLive failed to load) — never MCQ options — and a correct typed
+// answer updates mastery.
 const { JSDOM, VirtualConsole } = require('jsdom');
 
 let failures = [];
@@ -8,11 +9,20 @@ function check(name, cond, extra = '') {
   console.log((cond ? 'PASS' : 'FAIL') + ' - ' + name + (cond ? '' : ' :: ' + extra));
   if (!cond) failures.push(name);
 }
+// MathLive's math-field constructor hits a null addEventListener inside
+// mathlive.min.js under jsdom (verified: the stack points at the library's
+// connectedCallback, and the field still works afterwards). It does not
+// happen in a real browser. Filter that one known jsdom-only error.
+const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventListener')";
 
 (async () => {
   const errors = [];
   const vc = new VirtualConsole();
-  vc.on('jsdomError', (e) => errors.push('jsdomError: ' + (e.detail && e.detail.stack ? e.detail.stack.split('\n')[0] : e.message || e)));
+  vc.on('jsdomError', (e) => {
+    const msg = (e.detail && e.detail.stack ? e.detail.stack.split('\n')[0] : e.message || e);
+    if (String(msg).includes(MATHLIVE_JSDOM_ERROR)) return;
+    errors.push('jsdomError: ' + msg);
+  });
   vc.on('error', (...a) => errors.push('console.error: ' + a.join(' ')));
   const BASE_URL = (process.env.TEST_BASE_URL || 'http://127.0.0.1:8765') + '/index.html';
   const dom = await JSDOM.fromURL(BASE_URL, {
@@ -24,6 +34,17 @@ function check(name, cond, extra = '') {
   const $ = (id) => doc.getElementById(id);
   const App = window.eval('App');
   const ls = (k) => window.localStorage.getItem(k);
+  window.confirm = () => true;
+  window.scrollTo = () => {};
+  window.ResizeObserver = class { constructor() {} observe() {} unobserve() {} disconnect() {} };
+  // Works for a <math-field> and for the plain text fallback input alike.
+  const setAnswer = (id, value) => {
+    const el = $(id);
+    if (!el) return false;
+    if (el.tagName.toLowerCase() === 'math-field') el.setValue(String(value));
+    else { el.value = String(value); el.dispatchEvent(new window.Event('input', { bubbles: true })); }
+    return true;
+  };
 
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   check('App loaded', typeof App === 'object');
@@ -40,10 +61,11 @@ function check(name, cond, extra = '') {
   App.switchTab('practice');
   await new Promise((r) => setTimeout(r, 300));
   check('quiz renders an open answer, never MCQ options', !!$('quiz-open-answer-container') && doc.querySelectorAll('.quiz-opt-btn').length === 0);
+  check('quiz answer field is a math-field or the text fallback', !!$('quiz-ans-part-0') && ['math-field', 'input'].includes($('quiz-ans-part-0').tagName.toLowerCase()));
   const spec = App.getCurrentAnswerSpec();
   check('0.1 question is multi-part', spec && spec.type === 'multi_numeric', spec ? spec.type : 'no spec');
   if (spec && spec.type === 'multi_numeric') {
-    spec.parts.forEach((pt, idx) => { $('quiz-ans-part-' + idx).value = String(pt.expectedBaseValue); });
+    spec.parts.forEach((pt, idx) => { setAnswer('quiz-ans-part-' + idx, pt.expectedBaseValue); });
     App.submitOpenAnswer();
     await new Promise((r) => setTimeout(r, 200));
     const stats = JSON.parse(ls('eng_math_v4_topicStats') || '{}')['0.1'];

@@ -106,14 +106,17 @@ const req = (url, mode) => ({ method: 'GET', mode: mode || 'same-origin', url })
   // ---- INSTALL ----
   await fire('install', {});
   check('install calls skipWaiting', skipWaitingCalled);
-  const staticCache = await cachesStub.open('eng-maths-v9-static');
+  const staticCache = await cachesStub.open('eng-maths-v10-static');
   const precached = [...staticCache.store.keys()];
   const localPrecached = precached.filter((u) => u.startsWith(APP_BASE));
   const cdnPrecached = precached.filter((u) => !u.startsWith(APP_BASE));
   check('install precaches all 13 local URLs', localPrecached.length === 13, 'got ' + localPrecached.length);
-  check('install precaches all 6 CDN URLs', cdnPrecached.length === 6, 'got ' + cdnPrecached.length);
+  check('install keeps CDN assets out of the static cache', cdnPrecached.length === 0, 'got ' + cdnPrecached.length);
+  const runtimePrecached = [...(await cachesStub.open('eng-maths-v10-runtime')).store.keys()];
+  check('install precaches all 9 CDN URLs into the runtime cache', runtimePrecached.length === 9, 'got ' + runtimePrecached.length);
+  check('runtime cache includes MathLive', runtimePrecached.some((u) => u.includes('mathlive.min.js')) && runtimePrecached.some((u) => u.includes('mathlive-fonts.css')));
   check('install precaches icons', precached.some((u) => u.endsWith('Lighting_Low.png')) && precached.some((u) => u.endsWith('Lighting_High.png')));
-  check('install precaches app.js?v=15', precached.some((u) => u.endsWith('app.js?v=15')));
+  check('install precaches app.js?v=16', precached.some((u) => u.endsWith('app.js?v=16')));
   check('install precaches handwriting.js?v=1', precached.some((u) => u.endsWith('handwriting.js?v=1')));
   check('install precaches visuals.js?v=2', precached.some((u) => u.endsWith('visuals.js?v=2')));
   check('install precaches manifest.json', precached.some((u) => u.endsWith('manifest.json')));
@@ -122,7 +125,7 @@ const req = (url, mode) => ({ method: 'GET', mode: mode || 'same-origin', url })
   // ---- ACTIVATE ----
   await fire('activate', {});
   check('activate deletes stale cache', !(await cachesStub.keys()).includes('eng-maths-v7-static'));
-  check('activate keeps new caches', (await cachesStub.keys()).includes('eng-maths-v9-static'));
+  check('activate keeps new caches', (await cachesStub.keys()).includes('eng-maths-v10-static'));
   check('activate claims clients', clientsClaimCalled);
 
   // ---- FETCH: Firebase bypass ----
@@ -144,12 +147,12 @@ const req = (url, mode) => ({ method: 'GET', mode: mode || 'same-origin', url })
   check('navigation offline serves cached index', res && (await res.text()) === '<html>NEW INDEX</html>');
 
   // ---- FETCH: same-origin versioned JS from cache ----
-  res = await fire('fetch', { request: req(APP_BASE + 'app.js?v=15') });
-  check('cached app.js?v=15 served offline', res !== undefined && res !== null);
+  res = await fire('fetch', { request: req(APP_BASE + 'app.js?v=16') });
+  check('cached app.js?v=16 served offline', res !== undefined && res !== null);
 
   // ---- FETCH: same-origin uncached ?v= falls back ignoring search ----
-  res = await fire('fetch', { request: req(APP_BASE + 'app.js?v=15') });
-  check('uncached app.js?v=15 falls back to cached version offline', res !== undefined && res !== null);
+  res = await fire('fetch', { request: req(APP_BASE + 'app.js?v=16') });
+  check('uncached app.js?v=16 falls back to cached version offline', res !== undefined && res !== null);
 
   // ---- FETCH: CDN uncached offline -> error, online -> fetch + cache ----
   res = await fire('fetch', { request: req('https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/fonts/KaTeX_Main-Regular.woff2', 'cors') });
@@ -158,11 +161,11 @@ const req = (url, mode) => ({ method: 'GET', mode: mode || 'same-origin', url })
   networkBodies.set('https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/fonts/KaTeX_Main-Regular.woff2', 'fake-woff2');
   res = await fire('fetch', { request: req('https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/fonts/KaTeX_Main-Regular.woff2', 'cors') });
   check('font fetched online', res && (await res.text()) === 'fake-woff2');
-  const runtimeCache = await cachesStub.open('eng-maths-v9-runtime');
+  const runtimeCache = await cachesStub.open('eng-maths-v10-runtime');
   check('font cached in runtime cache', (await runtimeCache.match('https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/fonts/KaTeX_Main-Regular.woff2')) !== undefined);
 
   // ---- FETCH: POST ignored ----
-  const postRes = await fire('fetch', { request: { method: 'POST', mode: 'same-origin', url: APP_BASE + 'app.js?v=15' } });
+  const postRes = await fire('fetch', { request: { method: 'POST', mode: 'same-origin', url: APP_BASE + 'app.js?v=16' } });
   check('POST request ignored', postRes === undefined);
 
   // ---- CROSS-CHECK: precache list matches index.html script tags ----
@@ -171,6 +174,7 @@ const req = (url, mode) => ({ method: 'GET', mode: mode || 'same-origin', url })
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   check('every versioned script tag is precached', scriptTags.every((s) => swSrc.includes(`'${s}'`)), JSON.stringify(scriptTags));
   check('manifest.json is precached', swSrc.includes("'./manifest.json'"));
+  check('sw.js references MathLive CDN assets', swSrc.includes('mathlive/dist/mathlive.min.js') && swSrc.includes('mathlive-fonts.css'));
   check('manifest icon files exist in repo', ['Lighting_Low.png', 'Lighting_High.png'].every((f) => swSrc.includes(`'./${f}'`)));
 
   console.log('\n' + (failures.length === 0 ? 'ALL CHECKS PASSED' : 'FAILURES: ' + failures.join(', ')));

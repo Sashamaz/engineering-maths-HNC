@@ -14,7 +14,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const errors = [];
   const vc = new VirtualConsole();
-  vc.on('jsdomError', (e) => errors.push('jsdomError: ' + (e.detail && e.detail.stack ? e.detail.stack.split('\n')[0] : e.message || e)));
+  const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventListener')";
+  vc.on('jsdomError', (e) => {
+    const msg = (e.detail && e.detail.stack ? e.detail.stack.split('\n')[0] : e.message || e);
+    if (String(msg).includes(MATHLIVE_JSDOM_ERROR)) return; // MathLive-internal, jsdom-only, non-fatal
+    errors.push('jsdomError: ' + msg);
+  });
   vc.on('error', (...a) => errors.push('console.error: ' + a.join(' ')));
   const BASE_URL = (process.env.TEST_BASE_URL || 'http://127.0.0.1:8765') + '/index.html';
   const dom = await JSDOM.fromURL(BASE_URL, {
@@ -27,6 +32,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const App = window.eval('App');
   window.confirm = () => true;
   window.scrollTo = () => {};
+  window.ResizeObserver = class { constructor() {} observe() {} unobserve() {} disconnect() {} };
 
   const slotHasDiagram = (id) => {
     const el = $(id);

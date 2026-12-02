@@ -13,7 +13,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const errors = [];
   const vc = new VirtualConsole();
-  vc.on('jsdomError', (e) => errors.push('jsdomError: ' + (e.detail && e.detail.stack ? e.detail.stack.split('\n')[0] : e.message || e)));
+  const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventListener')";
+  vc.on('jsdomError', (e) => {
+    const msg = (e.detail && e.detail.stack ? e.detail.stack.split('\n')[0] : e.message || e);
+    if (String(msg).includes(MATHLIVE_JSDOM_ERROR)) return; // MathLive-internal, jsdom-only, non-fatal
+    errors.push('jsdomError: ' + msg);
+  });
   vc.on('error', (...a) => errors.push('console.error: ' + a.join(' ')));
   const BASE_URL = (process.env.TEST_BASE_URL || 'http://127.0.0.1:8765') + '/index.html';
   const dom = await JSDOM.fromURL(BASE_URL, {
@@ -28,18 +33,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // jsdom gaps, not app bugs: confirm() and scrollTo() are unimplemented in jsdom
   window.confirm = () => true;
   window.scrollTo = () => {};
+  window.ResizeObserver = class { constructor() {} observe() {} unobserve() {} disconnect() {} };
   const ls = (k) => window.localStorage.getItem(k);
+  // Works for a <math-field> and for the plain text fallback input alike.
+  const setAnswer = (id, value) => {
+    const el = $(id);
+    if (!el) return;
+    if (el.tagName.toLowerCase() === 'math-field') el.setValue(String(value));
+    else { el.value = String(value); el.dispatchEvent(new window.Event('input', { bubbles: true })); }
+  };
 
   // Fill whatever open-answer input the current exam question renders, then save.
   const fillExamAnswer = () => {
-    const val = $('exam-ans-val');
-    if (val) { val.value = '1'; return; }
-    const parts = [...doc.querySelectorAll('input[id^="exam-ans-part-"]')];
-    if (parts.length) { parts.forEach((p) => { p.value = '1'; }); return; }
-    const mag = $('exam-ans-mag');
-    if (mag) { mag.value = '1'; $('exam-ans-ang').value = '0'; return; }
-    const txt = $('exam-ans-text');
-    if (txt) { txt.value = 'lagging'; }
+    if ($('exam-ans-val')) { setAnswer('exam-ans-val', '1'); return; }
+    const parts = [...doc.querySelectorAll('[id^="exam-ans-part-"]')].filter((e) => e.tagName === 'MATH-FIELD' || e.tagName === 'INPUT');
+    if (parts.length) { parts.forEach((p) => setAnswer(p.id, '1')); return; }
+    if ($('exam-ans-mag')) { setAnswer('exam-ans-mag', '1'); setAnswer('exam-ans-ang', '0'); return; }
+    if ($('exam-ans-text')) { setAnswer('exam-ans-text', 'lagging'); }
   };
   const answerExamQuestion = async () => { fillExamAnswer(); App.saveExamOpenAnswer(); await sleep(150); };
 
@@ -56,7 +66,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   App.selectExamLevel('mixed');
   App.startMockExam();
   check('timer starts at 60:00', $('exam-timer-display') && $('exam-timer-display').innerText.trim() === '60:00');
-  check('first question renders an open answer, never MCQ options', $('exam-question') && $('exam-question').textContent.trim().length > 10 && !!$('exam-open-answer-container') && doc.querySelectorAll('#view-exam .quiz-opt-btn').length === 0);
+  check('first question renders an open answer, never MCQ options', $('exam-question') && $('exam-question').textContent.trim().length > 10 && !!$('exam-open-answer-container') && doc.querySelectorAll('#view-exam .quiz-opt-btn').length === 0 && !!doc.querySelector('#view-exam math-field.eng-mathfield, #view-exam input[id^="exam-ans-"]'));
   check('nav grid has 20 items', $('exam-nav-grid').querySelectorAll('button').length === 20);
   check('answered count 0 / 20', $('exam-answered-count').innerText.includes('0 / 20'));
   const q1Text = $('exam-question').textContent;
@@ -120,7 +130,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check('lesson renders', $('lesson-main-card') !== null);
   App.switchTab('practice');
   await sleep(300);
-  check('quiz renders an open answer, never MCQ options', !!$('quiz-open-answer-container') && doc.querySelectorAll('.quiz-opt-btn').length === 0);
+  check('quiz renders an open answer, never MCQ options', !!$('quiz-open-answer-container') && doc.querySelectorAll('.quiz-opt-btn').length === 0 && !!doc.querySelector('math-field.eng-mathfield, input[id^="quiz-ans-"]'));
 
   // ---- Scratchpad PNG export (stub canvas + capture download) ----
   const fakeCtx = new Proxy({}, {
