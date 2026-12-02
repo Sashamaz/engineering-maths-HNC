@@ -1,8 +1,23 @@
 /**
- * storage.js - Local state and persistence manager
+ * storage.js - Hybrid Local & Firebase Cloud Sync Engine
+ * Works offline via localStorage, and syncs across devices when signed in with Google.
  */
 const StorageModule = (function () {
   const PREFIX = 'eng_math_v4_';
+
+  // REPLACE THESE KEYS WITH YOUR FIREBASE WEB CONFIG
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT_ID.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+
+  let db = null;
+  let auth = null;
+  let currentUser = null;
 
   const defaultState = {
     currentTopicId: '0.1',
@@ -10,8 +25,19 @@ const StorageModule = (function () {
     currentFilter: 'all',
     totalCorrect: 0,
     totalAttempted: 0,
-    completedTopics: {} // { "0.1": 9, "1.1": 10 }
+    completedTopics: {}
   };
+
+  // Initialize Firebase safely
+  try {
+    if (window.firebase) {
+      firebase.initializeApp(firebaseConfig);
+      auth = firebase.auth();
+      db = firebase.firestore();
+    }
+  } catch (err) {
+    console.warn("Firebase initialization skipped or failed:", err);
+  }
 
   function loadState() {
     try {
@@ -24,12 +50,12 @@ const StorageModule = (function () {
         completedTopics: JSON.parse(localStorage.getItem(PREFIX + 'completed') || '{}')
       };
     } catch (e) {
-      console.warn('Storage unavailable, using defaults', e);
       return { ...defaultState };
     }
   }
 
   function saveState(state) {
+    // 1. Always save instantly to local storage
     try {
       localStorage.setItem(PREFIX + 'topicId', state.currentTopicId);
       localStorage.setItem(PREFIX + 'tab', state.currentTab);
@@ -38,12 +64,95 @@ const StorageModule = (function () {
       localStorage.setItem(PREFIX + 'attempted', state.totalAttempted);
       localStorage.setItem(PREFIX + 'completed', JSON.stringify(state.completedTopics));
     } catch (e) {
-      console.error('Failed to save state', e);
+      console.error('LocalStorage write error:', e);
     }
+
+    // 2. If signed in, sync automatically to Cloud Firestore
+    if (currentUser && db) {
+      db.collection('users').doc(currentUser.uid).set({
+        ...state,
+        lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true }).catch(err => {
+        console.warn('Cloud sync error:', err);
+      });
+    }
+  }
+
+  // Google Login Popup
+  function signInWithGoogle() {
+    if (!auth) return alert("Firebase is not configured yet. Add your keys to storage.js.");
+    const provider = new firebase.auth.GoogleAuthProvider();
+    auth.signInWithPopup(provider).catch(error => {
+      console.error("Sign-in error:", error);
+    });
+  }
+
+  function signOutUser() {
+    if (auth) auth.signOut();
+  }
+
+  // Listen for login/logout and pull remote progress
+  function initAuthWatcher(onDataRestored) {
+    if (!auth) return;
+
+    auth.onAuthStateChanged(async (user) => {
+      const loginBtn = document.getElementById('btn-login');
+      const profile = document.getElementById('user-profile');
+      const avatar = document.getElementById('user-avatar');
+
+      if (user) {
+        currentUser = user;
+        if (loginBtn) loginBtn.classList.add('hidden');
+        if (profile) {
+          profile.classList.remove('hidden');
+          profile.classList.add('flex');
+        }
+        if (avatar) avatar.src = user.photoURL || '';
+
+        // Pull cloud data for this user
+        try {
+          const doc = await db.collection('users').doc(user.uid).get();
+          if (doc.exists) {
+            const remoteData = doc.data();
+            const localData = loadState();
+
+            // Merge states, keeping whichever has the highest score/progress
+            const merged = {
+              currentTopicId: remoteData.currentTopicId || localData.currentTopicId,
+              currentTab: remoteData.currentTab || localData.currentTab,
+              currentFilter: remoteData.currentFilter || localData.currentFilter,
+              totalCorrect: Math.max(remoteData.totalCorrect || 0, localData.totalCorrect || 0),
+              totalAttempted: Math.max(remoteData.totalAttempted || 0, localData.totalAttempted || 0),
+              completedTopics: { ...(localData.completedTopics || {}), ...(remoteData.completedTopics || {}) }
+            };
+
+            saveState(merged);
+            if (typeof onDataRestored === 'function') {
+              onDataRestored(merged);
+            }
+          } else {
+            // First time this Google account logged in: upload current local progress
+            saveState(loadState());
+          }
+        } catch (e) {
+          console.error("Failed to load user document:", e);
+        }
+      } else {
+        currentUser = null;
+        if (loginBtn) loginBtn.classList.remove('hidden');
+        if (profile) {
+          profile.classList.add('hidden');
+          profile.classList.remove('flex');
+        }
+      }
+    });
   }
 
   return {
     loadState,
-    saveState
+    saveState,
+    signInWithGoogle,
+    signOutUser,
+    initAuthWatcher
   };
 })();

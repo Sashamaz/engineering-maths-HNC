@@ -20,6 +20,22 @@ const App = (function () {
       resumeBtn.classList.remove('hidden');
     }
 
+    // Cloud sync: watch Google sign-in and restore progress from Firestore
+    StorageModule.initAuthWatcher((restoredState) => {
+      // Update UI immediately when cloud data arrives from Google
+      state = restoredState;
+      updateScoreDisplay();
+      filterCurriculum(state.currentFilter);
+      if (state.currentTopicId) {
+        const resumeBtn = document.getElementById('resume-btn');
+        if (resumeBtn) {
+          const lastT = CurriculumModule.getTopicById(state.currentTopicId);
+          resumeBtn.innerText = `▶ Resume ${lastT.id}: ${lastT.title.replace(/^[0-9.]+\s*/, '')}`;
+          resumeBtn.classList.remove('hidden');
+        }
+      }
+    });
+
     Scratchpad.init(true);
   }
 
