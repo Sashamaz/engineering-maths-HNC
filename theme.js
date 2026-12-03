@@ -274,6 +274,31 @@
         : 'flex flex-wrap gap-2 pt-2 border-t border-slate-700/80';
     }
 
+    // Topic Search Bar (in the directory hero card)
+    const dirSearchBar = document.getElementById('directory-search-bar');
+    if (dirSearchBar) {
+      dirSearchBar.className = light
+        ? 'flex items-center gap-2 pt-3 border-t border-slate-200'
+        : 'flex items-center gap-2 pt-2 border-t border-slate-700/80';
+    }
+
+    const searchInput = document.getElementById('topic-search-input');
+    if (searchInput) {
+      searchInput.className = light
+        ? 'w-full bg-slate-50 border border-slate-300 text-sm text-slate-900 rounded-xl pl-9 pr-9 py-2.5 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500'
+        : 'w-full bg-slate-900 border border-slate-700 text-sm text-white rounded-xl pl-9 pr-9 py-2.5 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-400';
+    }
+
+    const searchClear = document.getElementById('topic-search-clear');
+    if (searchClear) {
+      // Preserve the hidden state: the button only shows while a search is active.
+      const clearHidden = searchClear.classList.contains('hidden');
+      searchClear.className = light
+        ? 'absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-sm px-1'
+        : 'absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 text-sm px-1';
+      if (clearHidden) searchClear.classList.add('hidden');
+    }
+
     // Lesson Top Bar Controls
     const backBtn = document.getElementById('btn-back-modules');
     if (backBtn) {

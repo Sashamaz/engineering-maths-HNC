@@ -495,6 +495,15 @@
             🟣 Level 4 HNC Electrical
           </button>
         </div>
+
+        <!-- Topic Search -->
+        <div id="directory-search-bar" class="flex items-center gap-2 pt-3 border-t border-slate-200">
+          <div class="relative flex-grow">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm pointer-events-none">🔍</span>
+            <input id="topic-search-input" type="text" placeholder="Search lessons… e.g. algebra, circuits, matrices" oninput="App.setSearchQuery(this.value)" autocomplete="off" class="w-full bg-slate-50 border border-slate-300 text-sm text-slate-900 rounded-xl pl-9 pr-9 py-2.5 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="topic-search-clear" onclick="App.clearSearch()" title="Clear search" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-sm px-1">✕</button>
+          </div>
+        </div>
       </div>
 
       <!-- Modules Container (Rendered dynamically by app.js) -->
@@ -627,14 +636,14 @@
   <script src="visuals.js?v=3" defer></script>
   <script src="handwriting.js?v=2" defer></script>
   <script src="core.js?v=1" defer></script>
-  <script src="theme.js?v=1" defer></script>
+  <script src="theme.js?v=2" defer></script>
   <script src="math-input.js?v=1" defer></script>
   <script src="grading.js?v=2" defer></script>
   <script src="mastery.js?v=2" defer></script>
   <script src="dashboard.js?v=1" defer></script>
   <script src="exam.js?v=2" defer></script>
   <script src="calculator.js?v=1" defer></script>
-  <script src="app.js?v=20" defer></script>
+  <script src="app.js?v=21" defer></script>
 
   <script>
     if ('serviceWorker' in navigator) {

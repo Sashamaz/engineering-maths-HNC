@@ -594,6 +594,37 @@ const App = (function (E) {
     return ok;
   }
 
+  // ---- Topic search (filters the directory list live as the user types) ----
+  // Query lives in this module only; it is not persisted. It survives
+  // navigating into a lesson and back, and is applied on top of the level
+  // filter inside filterCurriculum().
+  let searchQuery = '';
+
+  function getSearchWords() {
+    return searchQuery.toLowerCase().split(/\s+/).filter(w => w.length > 0);
+  }
+
+  function topicMatchesSearch(topic, mod, words) {
+    if (!words.length) return true;
+    const title = (topic.title || '').toLowerCase();
+    const modTitle = (mod.moduleTitle || '').toLowerCase();
+    // Every typed word must appear (partial match) in the topic title or its module's name.
+    return words.every(w => title.includes(w) || modTitle.includes(w));
+  }
+
+  function setSearchQuery(value) {
+    searchQuery = String(value == null ? '' : value);
+    const clearBtn = document.getElementById('topic-search-clear');
+    if (clearBtn) clearBtn.classList.toggle('hidden', searchQuery.trim().length === 0);
+    filterCurriculum(S.state.currentFilter);
+  }
+
+  function clearSearch() {
+    const input = document.getElementById('topic-search-input');
+    if (input) input.value = '';
+    setSearchQuery('');
+  }
+
   function showTopicList() {
     if (!confirmAbandonExam()) return;
     S.quizMode = 'topic';
@@ -630,14 +661,36 @@ const App = (function (E) {
     const lastTopic = S.state.currentTopicId ? CurriculumModule.getTopicById(S.state.currentTopicId) : null;
     const lastModuleId = lastTopic ? lastTopic.moduleId : null;
 
-    const filteredMods = CurriculumModule.modules.filter(m => level === 'all' || m.levelCode === level);
+    const words = getSearchWords();
+    const searching = words.length > 0;
 
-    container.innerHTML = filteredMods.map(mod => {
+    const filteredMods = CurriculumModule.modules
+      .filter(m => level === 'all' || m.levelCode === level)
+      .map(m => ({ mod: m, topics: m.topics.filter(t => topicMatchesSearch(t, m, words)) }))
+      .filter(entry => !searching || entry.topics.length > 0);
+
+    if (searching && filteredMods.length === 0) {
+      const safeQuery = E.escapeHtmlContent(searchQuery.trim());
+      container.innerHTML = `
+        <div class="${t.moduleNormalCard} text-center space-y-2">
+          <p class="font-bold text-base ${t.textHeading}">No lessons found for "${safeQuery}".</p>
+          <p class="text-sm ${t.textMuted}">Try fewer words or a different spelling.</p>
+          <button onclick="App.clearSearch()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow transition">Show all lessons</button>
+        </div>
+      `;
+      renderMath(container);
+      return;
+    }
+
+    container.innerHTML = filteredMods.map(({ mod, topics }) => {
       const isLastModule = (mod.moduleId === lastModuleId);
       const modContainerClass = isLastModule ? t.moduleLastCard : t.moduleNormalCard;
       const lastWorkedBadge = isLastModule
         ? `<span class="${t.lastWorkedBadge}">📍 Last Worked On</span>`
         : '';
+      const lessonCountLabel = searching
+        ? `${topics.length} of ${mod.topics.length} lessons matching`
+        : `${mod.topics.length} Individual Lessons`;
 
       return `
         <div class="${modContainerClass}">
@@ -646,7 +699,7 @@ const App = (function (E) {
               <div class="flex flex-wrap items-center gap-2 mb-1">
                 <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ${mod.badgeClass}">${mod.levelLabel}</span>
                 ${lastWorkedBadge}
-                <span class="text-xs ${t.textSubtle} font-mono">${mod.topics.length} Individual Lessons</span>
+                <span class="text-xs ${t.textSubtle} font-mono">${lessonCountLabel}</span>
               </div>
               <h3 class="text-lg font-extrabold ${t.textHeading}">${mod.moduleTitle}</h3>
               <p class="text-xs ${t.textMuted} mt-0.5">${mod.moduleDesc}</p>
@@ -654,7 +707,7 @@ const App = (function (E) {
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            ${mod.topics.map(topic => {
+            ${topics.map(topic => {
               const isLastTopic = (topic.id === S.state.currentTopicId);
               return `
                 <div onclick="App.selectTopicById('${topic.id}', true)" class="${t.topicCard} ${isLastTopic ? t.topicActiveRing : ''}">
@@ -1211,6 +1264,9 @@ const App = (function (E) {
   return {
     showTopicList,
     filterCurriculum,
+    setSearchQuery,
+    clearSearch,
+    getSearchQuery: () => searchQuery,
     selectTopicById,
     resumeSavedTopic,
     switchTab,
