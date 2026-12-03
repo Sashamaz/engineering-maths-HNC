@@ -211,6 +211,14 @@
         : 'bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition';
     }
 
+    // Calculator: always available, including during an active Mock Exam.
+    const calcNav = document.getElementById('btn-calculator-nav');
+    if (calcNav) {
+      calcNav.className = light
+        ? 'bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition'
+        : 'bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition';
+    }
+
     const scorePill = document.getElementById('header-score-pill');
     if (scorePill) {
       scorePill.className = light
@@ -450,6 +458,9 @@
     // handwriting canvas re-draws with the theme ink. Nothing is lost.
     if (window.Scratchpad && typeof Scratchpad.applyTheme === 'function') Scratchpad.applyTheme();
     if (window.HandwritingModule && typeof HandwritingModule.applyTheme === 'function') HandwritingModule.applyTheme();
+    // Rebuild the calculator drawer in place if it is open, so it follows
+    // the new theme. Its expression survives (it lives in module state).
+    if (E.CalculatorModule && typeof E.CalculatorModule.applyTheme === 'function') E.CalculatorModule.applyTheme();
   }
 
   function applyLessonAndQuizTheme(topic) {

@@ -1243,6 +1243,10 @@ const App = (function (E) {
     filterExamReview: E.filterExamReview,
     getCurrentTopicLabel,
     toggleTheme: E.toggleTheme,
+    openCalculator: E.openCalculator,
+    closeCalculator: E.closeCalculator,
+    toggleCalculator: E.toggleCalculator,
+    CalculatorModule: E.CalculatorModule,
     renderMath
   };
 })(window.EngMaths);
