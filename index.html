@@ -129,6 +129,19 @@
       --vis-text: #f8fafc;
     }
 
+    /* Header nav scroll: the button row scrolls horizontally on narrow
+       screens instead of wrapping. The scrollbar is hidden and a subtle
+       fade at the right edge hints that more buttons sit off-screen. */
+    #header-nav-scroll {
+      scrollbar-width: none;
+      overscroll-behavior-x: contain;
+      -webkit-mask-image: linear-gradient(to right, black 88%, transparent 100%);
+      mask-image: linear-gradient(to right, black 88%, transparent 100%);
+    }
+    #header-nav-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
     body {
       background-color: var(--app-bg);
       color: var(--app-text);
@@ -409,43 +422,43 @@
 
   <!-- TOP NAVIGATION HEADER -->
   <header id="app-header" class="bg-white/95 backdrop-blur border-b border-slate-200 p-3 sm:p-4 sticky top-0 z-50 shadow-sm transition-colors">
-    <div class="max-w-5xl mx-auto flex justify-between items-center gap-2">
-      <div class="flex items-center space-x-2.5 cursor-pointer" onclick="App.showTopicList()">
-        <div class="bg-indigo-600 text-white p-2 rounded-lg font-bold text-lg sm:text-xl shadow">⚡</div>
-        <div>
-          <h1 id="header-title" class="font-bold text-sm sm:text-lg leading-tight text-slate-900">Engineering Maths Masterclass</h1>
-          <p id="header-subtitle" class="text-[11px] sm:text-xs text-indigo-600 font-medium">L3 Bridging (L3E-B1) & L4 HNC Electrical</p>
+    <div class="max-w-5xl mx-auto flex flex-nowrap justify-between items-center gap-2">
+      <div class="flex items-center space-x-2.5 cursor-pointer min-w-0" onclick="App.showTopicList()">
+        <div class="bg-indigo-600 text-white p-2 rounded-lg font-bold text-lg sm:text-xl shadow shrink-0">⚡</div>
+        <div class="min-w-0">
+          <h1 id="header-title" class="font-bold text-sm sm:text-lg leading-tight text-slate-900 truncate whitespace-nowrap">Engineering Maths Masterclass</h1>
+          <p id="header-subtitle" class="text-[11px] sm:text-xs text-indigo-600 font-medium truncate whitespace-nowrap">L3 Bridging (L3E-B1) & L4 HNC Electrical</p>
         </div>
       </div>
-      
-      <div class="flex items-center space-x-1.5 sm:space-x-2">
-        <button id="btn-theme-toggle" onclick="App.toggleTheme()" class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-xs">
+
+      <div id="header-nav-scroll" class="flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto min-w-0">
+        <button id="btn-theme-toggle" onclick="App.toggleTheme()" class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-xs whitespace-nowrap shrink-0">
           <span>☀️</span> <span class="hidden lg:inline">Light</span>
         </button>
-        <button id="btn-spaced-nav" onclick="App.showSpacedLearning()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative">
+        <button id="btn-spaced-nav" onclick="App.showSpacedLearning()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative whitespace-nowrap shrink-0">
           <span>🧠</span> <span class="hidden sm:inline">Spaced Learning</span>
           <span id="spaced-due-badge" class="hidden bg-amber-500 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full">0</span>
         </button>
-        <button id="btn-progress-nav" onclick="App.showProgressDashboard()" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition">
+        <button id="btn-progress-nav" onclick="App.showProgressDashboard()" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0">
           <span>📊</span> <span class="hidden sm:inline">Progress</span>
         </button>
-        <button id="btn-mock-exam" onclick="App.showMockExamSetup()" class="bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition">
+        <button id="btn-mock-exam" onclick="App.showMockExamSetup()" class="bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0">
           <span>📝</span> <span class="hidden sm:inline">Mock Exam</span>
         </button>
-        <button id="btn-formulas-nav" onclick="FormulasModule.openModal()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition">
+        <button id="btn-formulas-nav" onclick="FormulasModule.openModal()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0">
           <span>📐</span> <span class="hidden md:inline">Formulas</span>
         </button>
-        <button id="btn-units-nav" onclick="UnitsModule.openModal()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition">
+        <button id="btn-units-nav" onclick="UnitsModule.openModal()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0">
           <span>📏</span> <span class="hidden md:inline">Units</span>
         </button>
-        <button id="btn-calculator-nav" onclick="App.openCalculator()" class="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition">
+        <button id="btn-calculator-nav" onclick="App.openCalculator()" class="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0">
           <span>🧮</span> <span class="hidden md:inline">Calculator</span>
         </button>
-        <div id="header-score-pill" class="bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex items-center space-x-1">
+        <div id="header-score-pill" class="bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex items-center space-x-1 whitespace-nowrap shrink-0">
           <span class="text-emerald-600 font-bold" id="score-display">0/0</span>
         </div>
-        <div id="auth-container" class="flex items-center">
-          <button id="btn-login" onclick="StorageModule.signInWithGoogle()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1 transition shadow-xs">
+        <div id="auth-container" class="flex items-center shrink-0">
+          <button id="btn-login" onclick="StorageModule.signInWithGoogle()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1 transition shadow-xs whitespace-nowrap shrink-0">
             <span>G</span> <span class="hidden sm:inline">Sign In</span>
           </button>
           <div id="user-profile" class="hidden flex items-center gap-1.5">
@@ -471,12 +484,6 @@
             </p>
           </div>
           <div class="flex flex-wrap gap-2 shrink-0">
-            <button id="dir-btn-exam" onclick="App.showMockExamSetup()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
-              📝 Mock Exam
-            </button>
-            <button id="dir-btn-spaced" onclick="App.showSpacedLearning()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold px-3.5 py-2.5 rounded-xl transition">
-              🧠 Spaced Learning
-            </button>
             <button id="resume-btn" onclick="App.resumeSavedTopic()" class="hidden bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition">
               ▶ Resume Last Lesson
             </button>
@@ -636,7 +643,7 @@
   <script src="visuals.js?v=3" defer></script>
   <script src="handwriting.js?v=2" defer></script>
   <script src="core.js?v=1" defer></script>
-  <script src="theme.js?v=2" defer></script>
+  <script src="theme.js?v=3" defer></script>
   <script src="math-input.js?v=1" defer></script>
   <script src="grading.js?v=2" defer></script>
   <script src="mastery.js?v=2" defer></script>

@@ -161,69 +161,69 @@
     const hTitle = document.getElementById('header-title');
     if (hTitle) {
       hTitle.className = light
-        ? 'font-bold text-sm sm:text-lg leading-tight text-slate-900'
-        : 'font-bold text-sm sm:text-lg leading-tight text-slate-100';
+        ? 'font-bold text-sm sm:text-lg leading-tight text-slate-900 truncate whitespace-nowrap'
+        : 'font-bold text-sm sm:text-lg leading-tight text-slate-100 truncate whitespace-nowrap';
     }
 
     const hSub = document.getElementById('header-subtitle');
     if (hSub) {
       hSub.className = light
-        ? 'text-[11px] sm:text-xs text-indigo-600 font-medium'
-        : 'text-[11px] sm:text-xs text-indigo-400 font-medium';
+        ? 'text-[11px] sm:text-xs text-indigo-600 font-medium truncate whitespace-nowrap'
+        : 'text-[11px] sm:text-xs text-indigo-400 font-medium truncate whitespace-nowrap';
     }
 
     const spacedNav = document.getElementById('btn-spaced-nav');
     if (spacedNav) {
       const isLocked = S.examState.active;
       spacedNav.className = light
-        ? `bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative${isLocked ? ' opacity-50' : ''}`
-        : `bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative${isLocked ? ' opacity-50' : ''}`;
+        ? `bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative whitespace-nowrap shrink-0${isLocked ? ' opacity-50' : ''}`
+        : `bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative whitespace-nowrap shrink-0${isLocked ? ' opacity-50' : ''}`;
     }
 
     const progressNav = document.getElementById('btn-progress-nav');
     if (progressNav) {
       const isLocked = S.examState.active;
       progressNav.className = light
-        ? `bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition${isLocked ? ' opacity-50' : ''}`
-        : `bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition${isLocked ? ' opacity-50' : ''}`;
+        ? `bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0${isLocked ? ' opacity-50' : ''}`
+        : `bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0${isLocked ? ' opacity-50' : ''}`;
     }
 
     if (!S.examState.active) {
       const examNav = document.getElementById('btn-mock-exam');
       if (examNav) {
         examNav.className = light
-          ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition'
-          : 'bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition';
+          ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0'
+          : 'bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0';
       }
     }
 
     const formNav = document.getElementById('btn-formulas-nav');
     if (formNav) {
       formNav.className = light
-        ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition'
-        : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition';
+        ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0'
+        : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0';
     }
 
     const unitsNav = document.getElementById('btn-units-nav');
     if (unitsNav) {
       unitsNav.className = light
-        ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition'
-        : 'bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition';
+        ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0'
+        : 'bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0';
     }
 
     // Calculator: always available, including during an active Mock Exam.
     const calcNav = document.getElementById('btn-calculator-nav');
     if (calcNav) {
       calcNav.className = light
-        ? 'bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition'
-        : 'bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition';
+        ? 'bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0'
+        : 'bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0';
     }
 
     const scorePill = document.getElementById('header-score-pill');
     if (scorePill) {
       scorePill.className = light
-        ? 'bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex items-center space-x-1'
-        : 'bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700 text-xs flex items-center space-x-1';
+        ? 'bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex items-center space-x-1 whitespace-nowrap shrink-0'
+        : 'bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700 text-xs flex items-center space-x-1 whitespace-nowrap shrink-0';
     }
 
     const scoreDisp = document.getElementById('score-display');
@@ -251,20 +251,6 @@
       dirDesc.className = light
         ? 'text-slate-600 text-xs sm:text-sm mt-1'
         : 'text-slate-300 text-xs sm:text-sm mt-1';
-    }
-
-    const dirBtnExam = document.getElementById('dir-btn-exam');
-    if (dirBtnExam) {
-      dirBtnExam.className = light
-        ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold px-3.5 py-2.5 rounded-xl transition'
-        : 'bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/40 text-xs font-bold px-3.5 py-2.5 rounded-xl transition';
-    }
-
-    const dirBtnSpaced = document.getElementById('dir-btn-spaced');
-    if (dirBtnSpaced) {
-      dirBtnSpaced.className = light
-        ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold px-3.5 py-2.5 rounded-xl transition'
-        : 'bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold px-3.5 py-2.5 rounded-xl transition';
     }
 
     const dirFilterBar = document.getElementById('directory-filter-bar');
@@ -406,11 +392,11 @@
 
     if (isLightTheme()) {
       btn.innerHTML = `<span>☀️</span> <span class="hidden lg:inline">Light</span>`;
-      btn.className = 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-2xs';
+      btn.className = 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-2xs whitespace-nowrap shrink-0';
       btn.title = 'Active: Light Theme (Click to switch to Classic Dark)';
     } else {
       btn.innerHTML = `<span>🌙</span> <span class="hidden lg:inline">Dark</span>`;
-      btn.className = 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition';
+      btn.className = 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0';
       btn.title = 'Active: Classic Dark Theme (Click to switch to Light Theme)';
     }
   }
