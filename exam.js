@@ -411,6 +411,8 @@
       q.isAnswered = true;
       q.isCorrect = evalRes.isCorrect;
       q.userAnswerDisplay = evalRes.userAnswerDisplay;
+      // Smart mistake diagnostics: computed now so the review can show it.
+      q.diagnosis = evalRes.isCorrect ? null : E.diagnoseMistake(evalRes.diagnosisInput);
       if (showSavedToast) {
         const saveBtn = document.getElementById('exam-ans-submit');
         if (saveBtn) {
@@ -423,6 +425,7 @@
       q.isAnswered = false;
       q.isCorrect = false;
       q.userAnswerDisplay = null;
+      q.diagnosis = null;
     }
 
     renderExamNavGrid();
@@ -615,6 +618,9 @@
         S.state.totalAttempted += 1;
         if (isCorrect) S.state.totalCorrect += 1;
         E.recordTopicAttempt(q.topicId, isCorrect);
+        if (!isCorrect && q.diagnosis && q.diagnosis.code && typeof E.recordMistakeDiagnosis === 'function') {
+          E.recordMistakeDiagnosis(q.topicId, q.diagnosis.code);
+        }
       }
     });
 
@@ -800,6 +806,11 @@
                       <div>${correctDisplay}</div>
                     </div>
                   </div>
+
+                  ${(!isCorrect && wasAnswered && q.diagnosis && q.diagnosis.message) ? `
+                  <div class="mt-2 p-3 rounded-lg border text-xs ${light ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-amber-950/40 border-amber-500/40 text-amber-200'}">
+                    <span class="font-bold">💡 What might have gone wrong:</span> ${q.diagnosis.message}
+                  </div>` : ''}
 
                   <div class="${t.reviewSolutionBox}">
                     <div class="text-[10px] font-bold uppercase tracking-wider ${light ? 'text-amber-700' : 'text-amber-400'}">Worked Solution:</div>

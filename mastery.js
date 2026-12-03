@@ -59,13 +59,27 @@
       nextReview,
       lastReviewed: now,
       attempts,
-      correct
+      correct,
+      // Preserve any diagnosed-mistake counts recorded for this topic.
+      ...(prev.mistakeCounts ? { mistakeCounts: prev.mistakeCounts } : {})
     };
 
     S.state.completedTopics[topicId] = Math.round(mastery / 10);
 
     StorageModule.saveState(S.state);
     updateSpacedBadge();
+  }
+
+  // Smart mistake diagnostics: count diagnosed mistake types per topic.
+  // Additive field only — survives save/load via the existing normalisation
+  // (unknown fields pass through) and is preserved by recordTopicAttempt.
+  function recordMistakeDiagnosis(topicId, code) {
+    if (!topicId || !code) return;
+    const stats = getTopicStats(topicId);
+    const counts = { ...(stats.mistakeCounts || {}) };
+    counts[code] = (counts[code] || 0) + 1;
+    S.state.topicStats[topicId] = { ...stats, mistakeCounts: counts };
+    StorageModule.saveState(S.state);
   }
 
   function getMasteryMeta(stats) {
@@ -352,6 +366,7 @@
   // Register public functions on the shared namespace.
   E.getTopicStats = getTopicStats;
   E.recordTopicAttempt = recordTopicAttempt;
+  E.recordMistakeDiagnosis = recordMistakeDiagnosis;
   E.getMasteryMeta = getMasteryMeta;
   E.renderMasteryBar = renderMasteryBar;
   E.getLearnedTopicsWithPriority = getLearnedTopicsWithPriority;

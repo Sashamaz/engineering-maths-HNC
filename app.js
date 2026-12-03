@@ -371,6 +371,7 @@ const App = (function (E) {
         valid: true,
         isCorrect,
         userAnswerDisplay: displayStr,
+        diagnosisInput: { kind: 'single', user: userBase, expected: spec.expectedBaseValue },
         draft: { latex: latexStr, mathJson, rawText: latexStr, prefixVal: pref.value }
       };
     }
@@ -418,6 +419,12 @@ const App = (function (E) {
         valid: true,
         isCorrect,
         userAnswerDisplay: displayParts.join(', '),
+        diagnosisInput: {
+          kind: 'multi',
+          user: userBaseValues,
+          expected: spec.parts.map(p => p.expectedBaseValue),
+          orderIndependent: !!spec.orderIndependent
+        },
         draft: { parts: draftParts }
       };
     }
@@ -451,6 +458,13 @@ const App = (function (E) {
         valid: true,
         isCorrect,
         userAnswerDisplay: displayStr,
+        diagnosisInput: {
+          kind: 'polar',
+          userMag: userMagBase,
+          expectedMag: spec.expectedMagBase,
+          userAng: angVal,
+          expectedAng: spec.expectedAngleDeg
+        },
         draft: {
           magLatex,
           magMathJson,
@@ -477,6 +491,7 @@ const App = (function (E) {
       valid: true,
       isCorrect,
       userAnswerDisplay: displayStr,
+      diagnosisInput: { kind: 'formula', userRaw: latexStr, expectedRaw: spec.correctDisplay },
       draft: { latex: latexStr, mathJson, rawText: latexStr }
     };
   }
@@ -973,13 +988,17 @@ const App = (function (E) {
     S.currentQuestionAnswered = true;
     disableOpenInputs('quiz-open-answer-container');
 
+    // Smart mistake diagnostics: only for wrong answers, only when a
+    // pattern matches confidently (diagnoseMistake returns null otherwise).
+    const diagnosis = evalRes.isCorrect ? null : E.diagnoseMistake(evalRes.diagnosisInput);
+
     finalizeQuizAnswer(evalRes.isCorrect, {
       userAnswerDisplay: evalRes.userAnswerDisplay,
       correctAnswerDisplay: spec.correctDisplay
-    });
+    }, diagnosis);
   }
 
-  function finalizeQuizAnswer(isCorrect, answerSummary = null) {
+  function finalizeQuizAnswer(isCorrect, answerSummary = null, diagnosis = null) {
     const t = E.getThemeTokens();
     const light = E.isLightTheme();
     const q = S.quizQuestions[S.currentQuizIndex];
@@ -997,6 +1016,11 @@ const App = (function (E) {
     const newStats = E.getTopicStats(activeTopicId);
     const delta = newStats.mastery - prevMastery;
     const deltaStr = delta >= 0 ? `+${delta}%` : `${delta}%`;
+
+    // Record the diagnosed mistake type (additive, per-topic counts).
+    if (!isCorrect && diagnosis && diagnosis.code && typeof E.recordMistakeDiagnosis === 'function') {
+      E.recordMistakeDiagnosis(activeTopicId, diagnosis.code);
+    }
 
     const liveBarEl = document.getElementById('quiz-live-mastery');
     if (liveBarEl) {
@@ -1016,6 +1040,14 @@ const App = (function (E) {
             <span class="font-bold uppercase text-[10px] opacity-80 block">Correct Answer:</span>
             <span class="font-semibold">${answerSummary.correctAnswerDisplay}</span>
           </div>
+        </div>
+      `
+      : '';
+
+    const diagnosisHtml = (!isCorrect && diagnosis && diagnosis.message)
+      ? `
+        <div class="mt-2 p-3 rounded-lg border text-xs ${light ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-amber-950/40 border-amber-500/40 text-amber-200'}">
+          <span class="font-bold">💡 What might have gone wrong:</span> ${diagnosis.message}
         </div>
       `
       : '';
@@ -1041,6 +1073,7 @@ const App = (function (E) {
           </span>
         </div>
         ${comparisonHtml}
+        ${diagnosisHtml}
         <div class="${t.explanationBody}">
           ${q.explanation}
         </div>
@@ -1190,6 +1223,7 @@ const App = (function (E) {
     typedToLatex: E.typedToLatex,
     evaluateNumericExpression: E.evaluateNumericExpression,
     getCurrentAnswerSpec: E.getCurrentAnswerSpec,
+    diagnoseMistake: E.diagnoseMistake,
     nextQuestion,
     showSpacedLearning: E.showSpacedLearning,
     startSpacedSession: E.startSpacedSession,

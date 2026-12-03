@@ -931,6 +931,201 @@
     return null;
   }
 
+  // =========================================================================
+  // SMART MISTAKE DIAGNOSTICS
+  // Guesses the likely mistake behind a WRONG answer by comparing the
+  // submitted value(s) with the expected value(s). Returns { code, message }
+  // or null when no pattern matches confidently. Messages are plain English
+  // for someone with no electrical engineering background, and never reveal
+  // the correct answer or extra working.
+  // =========================================================================
+  const PREFIX_FACTORS = [
+    { ratio: 1e3, word: '1,000' },
+    { ratio: 1e6, word: 'a million' },
+    { ratio: 1e9, word: 'a billion' }
+  ];
+
+  function diagnosisMessage(code, detail) {
+    switch (code) {
+      case 'prefix':
+        return detail.tooBig
+          ? `Your answer is ${detail.factorWord} times too big. It looks like the size is out by a power of ten — check the unit you used (for example milli, kilo or mega).`
+          : `Your answer is ${detail.factorWord} times too small. It looks like the size is out by a power of ten — check the unit you used (for example milli, kilo or mega).`;
+      case 'sign':
+        return 'Your answer has the opposite sign to the one expected — check for a minus sign that may have been missed or added.';
+      case 'reciprocal':
+        return 'Your answer looks like 1 divided by the expected value — the fraction may be upside down.';
+      case 'conversion':
+        return detail.tooBig
+          ? 'Your answer is 100 times too big. It looks like a unit was not changed over — for example, centimetres instead of metres.'
+          : 'Your answer is 100 times too small. It looks like a unit was not changed over — for example, centimetres instead of metres.';
+      case 'close':
+        return detail.subject === 'angle'
+          ? 'Your angle is close — it may just be a small slip in the arithmetic or in rounding.'
+          : 'Your answer is close — it may just be a small slip in the arithmetic or in rounding.';
+      case 'formula':
+        return detail.wrongSubject
+          ? 'It looks like you solved for a different letter than the question asked for — check which letter should be on its own on the left of the equals sign.'
+          : 'The fraction in your answer looks upside down — the top and bottom may be swapped.';
+      case 'angle':
+        return 'Your angle looks like it is in radians, but the answer needs degrees.';
+      default:
+        return null;
+    }
+  }
+
+  // Compare one submitted number with one expected number. `subject` is
+  // 'answer' (default) or 'angle' for polar angle values.
+  function diagnoseNumericPair(user, expected, subject = 'answer') {
+    if (!isFinite(user) || isNaN(user) || !isFinite(expected) || isNaN(expected)) return null;
+    if (isWithinTolerance(user, expected)) return null;
+
+    // Power-of-ten / SI-prefix slip: ratio is 10^±3, ±6 or ±9.
+    if (expected !== 0) {
+      const ratio = user / expected;
+      for (const f of PREFIX_FACTORS) {
+        if (isWithinTolerance(ratio, f.ratio)) {
+          return { code: 'prefix', message: diagnosisMessage('prefix', { tooBig: true, factorWord: f.word }) };
+        }
+        if (isWithinTolerance(ratio, 1 / f.ratio)) {
+          return { code: 'prefix', message: diagnosisMessage('prefix', { tooBig: false, factorWord: f.word }) };
+        }
+      }
+    }
+
+    // Sign error: submitted is (approximately) minus the expected value.
+    if (isWithinTolerance(user, -expected)) {
+      return { code: 'sign', message: diagnosisMessage('sign', {}) };
+    }
+
+    // Reciprocal: submitted is (approximately) 1 / expected.
+    if (expected !== 0 && isWithinTolerance(user, 1 / expected)) {
+      return { code: 'reciprocal', message: diagnosisMessage('reciprocal', {}) };
+    }
+
+    // Missed unit conversion: ×100 or ÷100 (cm vs m). ×1000/÷1000 is already
+    // covered by the power-of-ten check above.
+    if (expected !== 0) {
+      if (isWithinTolerance(user, expected * 100)) {
+        return { code: 'conversion', message: diagnosisMessage('conversion', { tooBig: true }) };
+      }
+      if (isWithinTolerance(user, expected / 100)) {
+        return { code: 'conversion', message: diagnosisMessage('conversion', { tooBig: false }) };
+      }
+    }
+
+    // Close but outside the ±2% tolerance: arithmetic slip or rounding.
+    // (For angles the tolerance is the wider ±0.5° floor.)
+    const closeEnough = subject === 'angle'
+      ? (Math.abs(user - expected) <= Math.max(Math.abs(expected) * 0.10, 2))
+      : (Math.abs(user - expected) <= Math.abs(expected) * 0.10);
+    if (closeEnough) {
+      return { code: 'close', message: diagnosisMessage('close', { subject }) };
+    }
+
+    return null;
+  }
+
+  function diagnoseFormula(userRaw, expectedRaw) {
+    const uNorm = canonicalizeFormulaString(userRaw);
+    const eNorm = canonicalizeFormulaString(expectedRaw);
+    if (!uNorm || !eNorm) return null;
+    if (uNorm === eNorm) return null;
+
+    const uEq = uNorm.indexOf('=');
+    const eEq = eNorm.indexOf('=');
+
+    // Wrong subject: both are equations, the expected subject is a bare
+    // letter, the user solved for a different bare letter, and the expected
+    // subject appears on the user's right-hand side.
+    if (uEq > 0 && eEq > 0) {
+      const uLhs = uNorm.slice(0, uEq);
+      const eLhs = eNorm.slice(0, eEq);
+      const uRhs = uNorm.slice(uEq + 1);
+      const bareIdent = /^[a-z]+$/;
+      if (bareIdent.test(eLhs) && bareIdent.test(uLhs) && uLhs !== eLhs && uRhs.includes(eLhs)) {
+        return { code: 'formula', message: diagnosisMessage('formula', { wrongSubject: true }) };
+      }
+    }
+
+    // Upside-down fraction: the two canonical forms are the same except a
+    // single division has its numerator and denominator swapped. For an
+    // equation only the right-hand side is flipped.
+    const flipped = (s) => {
+      const eq = s.indexOf('=');
+      const head = eq >= 0 ? s.slice(0, eq + 1) : '';
+      const body = eq >= 0 ? s.slice(eq + 1) : s;
+      const slash = body.indexOf('/');
+      if (slash <= 0) return null;
+      const before = body.slice(0, slash);
+      const after = body.slice(slash + 1);
+      // Only handle a single top-level division with simple sides.
+      if (before.includes('/') || after.includes('/')) return null;
+      const num = before.replace(/^\(|\)$/g, '');
+      const den = after.replace(/^\(|\)$/g, '');
+      if (!num || !den) return null;
+      return `${head}${den}/${num}`;
+    };
+    const uFlipped = flipped(uNorm);
+    if (uFlipped && uFlipped === eNorm) {
+      return { code: 'formula', message: diagnosisMessage('formula', { wrongSubject: false }) };
+    }
+    const eFlipped = flipped(eNorm);
+    if (eFlipped && eFlipped === uNorm) {
+      return { code: 'formula', message: diagnosisMessage('formula', { wrongSubject: false }) };
+    }
+
+    return null;
+  }
+
+  // Main entry point. `input` is the diagnosisInput object returned by
+  // evaluateOpenSubmission: { kind, ...values }. Returns { code, message }
+  // or null when no pattern matches confidently.
+  function diagnoseMistake(input) {
+    if (!input || typeof input !== 'object') return null;
+
+    if (input.kind === 'single') {
+      return diagnoseNumericPair(input.user, input.expected);
+    }
+
+    if (input.kind === 'multi') {
+      if (!Array.isArray(input.user) || !Array.isArray(input.expected)) return null;
+      for (let i = 0; i < input.user.length; i++) {
+        const d = diagnoseNumericPair(input.user[i], input.expected[i]);
+        if (d) return d;
+      }
+      // Order-independent pairs (e.g. quadratic roots): try the swapped pairing.
+      if (input.orderIndependent && input.user.length === 2 && input.expected.length === 2) {
+        const d = diagnoseNumericPair(input.user[0], input.expected[1])
+          || diagnoseNumericPair(input.user[1], input.expected[0]);
+        if (d) return d;
+      }
+      return null;
+    }
+
+    if (input.kind === 'polar') {
+      const magD = diagnoseNumericPair(input.userMag, input.expectedMag);
+      if (magD) return magD;
+      const ang = input.userAng;
+      const exp = input.expectedAng;
+      if (isFinite(ang) && isFinite(exp) && !isAngleWithinTolerance(ang, exp)) {
+        // Angle given in radians instead of degrees: radians × 180/π ≈ degrees.
+        if (Math.abs((ang * 180) / Math.PI - exp) <= Math.max(Math.abs(exp) * 0.02, 0.5)) {
+          return { code: 'angle', message: diagnosisMessage('angle', {}) };
+        }
+        const angD = diagnoseNumericPair(ang, exp, 'angle');
+        if (angD) return angD;
+      }
+      return null;
+    }
+
+    if (input.kind === 'formula') {
+      return diagnoseFormula(input.userRaw, input.expectedRaw);
+    }
+
+    return null;
+  }
+
   // Register public functions on the shared namespace.
   E.isExpressionIncomplete = isExpressionIncomplete;
   E.evaluateNumericExpression = evaluateNumericExpression;
@@ -945,5 +1140,6 @@
   E.classifyQuestionAnswer = classifyQuestionAnswer;
   E.isWithinTolerance = isWithinTolerance;
   E.isAngleWithinTolerance = isAngleWithinTolerance;
+  E.diagnoseMistake = diagnoseMistake;
   E.getCurrentAnswerSpec = getCurrentAnswerSpec;
 })(window.EngMaths);

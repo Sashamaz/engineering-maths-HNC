@@ -2,7 +2,7 @@
  * sw.js - Offline Service Worker for Engineering Maths Masterclass
  * Bump CACHE_VERSION whenever you update local files or ?v= query tags.
  */
-const CACHE_VERSION = 'eng-maths-v14';
+const CACHE_VERSION = 'eng-maths-v15';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -22,11 +22,11 @@ const LOCAL_PRECACHE_URLS = [
   './core.js?v=1',
   './theme.js?v=1',
   './math-input.js?v=1',
-  './grading.js?v=1',
-  './mastery.js?v=1',
+  './grading.js?v=2',
+  './mastery.js?v=2',
   './dashboard.js?v=1',
-  './exam.js?v=1',
-  './app.js?v=19'
+  './exam.js?v=2',
+  './app.js?v=20'
 ];
 
 const CDN_RUNTIME_PRECACHE_URLS = [
