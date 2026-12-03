@@ -53,6 +53,29 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
 
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   check('App loaded', typeof App === 'object');
+  // Split modules (core.js first, app.js last): the shared namespace must
+  // exist and expose every cross-module function the App API relies on.
+  const EngMaths = window.eval('EngMaths');
+  check('EngMaths namespace loaded', typeof EngMaths === 'object' && EngMaths !== null);
+  check('EngMaths exposes theme + grading + mastery + dashboard + exam',
+    EngMaths && typeof EngMaths.getThemeTokens === 'function'
+    && typeof EngMaths.evaluateNumericExpression === 'function'
+    && typeof EngMaths.getCurrentAnswerSpec === 'function'
+    && typeof EngMaths.showSpacedLearning === 'function'
+    && typeof EngMaths.showProgressDashboard === 'function'
+    && typeof EngMaths.showMockExamSetup === 'function'
+    && typeof EngMaths.MathInputComponent === 'object');
+  const scriptSrcs = [...doc.querySelectorAll('script[src]')].map((s) => s.getAttribute('src'));
+  const expectedOrder = ['core.js?v=1', 'theme.js?v=1', 'math-input.js?v=1', 'grading.js?v=1', 'mastery.js?v=1', 'dashboard.js?v=1', 'exam.js?v=1', 'app.js?v=19'];
+  check('split module scripts present in order',
+    expectedOrder.every((f, i) => scriptSrcs.indexOf(f) === scriptSrcs.indexOf(expectedOrder[0]) + i),
+    scriptSrcs.join(', '));
+  check('App API surface unchanged after split',
+    typeof App.showProgressDashboard === 'function'
+    && typeof App.showMockExamSetup === 'function'
+    && typeof App.getCurrentAnswerSpec === 'function'
+    && typeof App.toggleTheme === 'function'
+    && typeof App.evaluateNumericExpression === 'function');
   check('directory renders 12 modules', $('modules-container') && $('modules-container').children.length === 12);
   check('manifest link present', !!doc.querySelector('link[rel="manifest"]'));
   check('theme-color meta present', !!doc.querySelector('meta[name="theme-color"]'));
