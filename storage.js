@@ -83,7 +83,7 @@ const StorageModule = (function () {
     }
   }
 
-  function saveState(state) {
+  function saveState(state, replaceAll = false) {
     try {
       localStorage.setItem(PREFIX + 'topicId', state.currentTopicId);
       localStorage.setItem(PREFIX + 'tab', state.currentTab);
@@ -98,10 +98,15 @@ const StorageModule = (function () {
     }
 
     if (currentUser && db) {
-      db.collection('users').doc(currentUser.uid).set({
+      const docRef = db.collection('users').doc(currentUser.uid);
+      const payload = {
         ...state,
         lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
-      }, { merge: true }).catch(err => {
+      };
+      const writePromise = replaceAll
+        ? docRef.set(payload)
+        : docRef.set(payload, { merge: true });
+      writePromise.catch(err => {
         console.warn('Cloud sync error:', err);
       });
     }
@@ -201,6 +206,7 @@ const StorageModule = (function () {
   return {
     loadState,
     saveState,
+    normalizeTopicStats,
     signInWithGoogle,
     signOutUser,
     initAuthWatcher
