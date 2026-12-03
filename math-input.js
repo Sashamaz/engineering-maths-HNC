@@ -200,6 +200,10 @@
         ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1 transition'
         : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 flex items-center gap-1 transition';
 
+      const calcBtnClass = light
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 flex items-center gap-1 transition'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-teal-950/80 hover:bg-teal-900 text-teal-200 border border-teal-500/40 flex items-center gap-1 transition';
+
       const kbButtonHtml = hasML
         ? `<button type="button" id="${prefixId}-kb-btn" onclick="App.toggleMathKeyboard('${prefixId}', '${defaultFieldId}')" class="${kbBtnClass}" title="Show or hide on-screen maths keyboard">
              <span>⌨️</span> <span>Keyboard</span>
@@ -220,6 +224,9 @@
           ${kbButtonHtml}
           <button type="button" onclick="App.openHandwritingForField('${prefixId}', '${defaultFieldId}', ${isMockExam})" class="${hwBtnClass}" title="Draw equation by hand">
             <span>✍️</span> <span>Write by hand</span>
+          </button>
+          <button type="button" id="${prefixId}-calc-btn" onclick="App.openCalculator()" class="${calcBtnClass}" title="Open calculator">
+            <span>🧮</span> <span>Calculator</span>
           </button>
         </div>
       `;

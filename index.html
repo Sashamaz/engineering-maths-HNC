@@ -129,19 +129,6 @@
       --vis-text: #f8fafc;
     }
 
-    /* Header nav scroll: the button row scrolls horizontally on narrow
-       screens instead of wrapping. The scrollbar is hidden and a subtle
-       fade at the right edge hints that more buttons sit off-screen. */
-    #header-nav-scroll {
-      scrollbar-width: none;
-      overscroll-behavior-x: contain;
-      -webkit-mask-image: linear-gradient(to right, black 88%, transparent 100%);
-      mask-image: linear-gradient(to right, black 88%, transparent 100%);
-    }
-    #header-nav-scroll::-webkit-scrollbar {
-      display: none;
-    }
-
     body {
       background-color: var(--app-bg);
       color: var(--app-text);
@@ -431,31 +418,35 @@
         </div>
       </div>
 
-      <div id="header-nav-scroll" class="flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto min-w-0">
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-nowrap min-w-0">
         <button id="btn-theme-toggle" onclick="App.toggleTheme()" class="bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-xs whitespace-nowrap shrink-0">
           <span>☀️</span> <span class="hidden lg:inline">Light</span>
         </button>
-        <button id="btn-spaced-nav" onclick="App.showSpacedLearning()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative whitespace-nowrap shrink-0">
-          <span>🧠</span> <span class="hidden sm:inline">Spaced Learning</span>
-          <span id="spaced-due-badge" class="hidden bg-amber-500 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full">0</span>
-        </button>
-        <button id="btn-progress-nav" onclick="App.showProgressDashboard()" class="bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0">
-          <span>📊</span> <span class="hidden sm:inline">Progress</span>
-        </button>
-        <button id="btn-mock-exam" onclick="App.showMockExamSetup()" class="bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0">
-          <span>📝</span> <span class="hidden sm:inline">Mock Exam</span>
-        </button>
-        <button id="btn-formulas-nav" onclick="FormulasModule.openModal()" class="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0">
-          <span>📐</span> <span class="hidden md:inline">Formulas</span>
-        </button>
-        <button id="btn-units-nav" onclick="UnitsModule.openModal()" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0">
-          <span>📏</span> <span class="hidden md:inline">Units</span>
-        </button>
-        <button id="btn-calculator-nav" onclick="App.openCalculator()" class="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0">
-          <span>🧮</span> <span class="hidden md:inline">Calculator</span>
-        </button>
         <div id="header-score-pill" class="bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex items-center space-x-1 whitespace-nowrap shrink-0">
           <span class="text-emerald-600 font-bold" id="score-display">0/0</span>
+        </div>
+        <div id="nav-menu-wrap" class="relative shrink-0">
+          <button id="btn-nav-menu" onclick="App.toggleNavMenu()" aria-label="Menu" aria-expanded="false" aria-controls="nav-menu" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-base leading-none px-2.5 py-2 rounded-lg font-bold flex items-center justify-center transition whitespace-nowrap shrink-0">
+            ☰
+          </button>
+          <div id="nav-menu" class="hidden absolute right-0 top-full mt-2 w-60 rounded-xl border border-slate-200 bg-white shadow-lg z-50 overflow-hidden divide-y divide-slate-100" role="menu">
+            <button id="btn-spaced-nav" onclick="App.closeNavMenu(); App.showSpacedLearning()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-emerald-800 hover:bg-emerald-50 transition relative" role="menuitem">
+              <span>🧠</span> <span>Spaced Learning</span>
+              <span id="spaced-due-badge" class="hidden bg-amber-500 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full">0</span>
+            </button>
+            <button id="btn-progress-nav" onclick="App.closeNavMenu(); App.showProgressDashboard()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-sky-800 hover:bg-sky-50 transition" role="menuitem">
+              <span>📊</span> <span>Progress</span>
+            </button>
+            <button id="btn-mock-exam" onclick="App.closeNavMenu(); App.showMockExamSetup()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-rose-800 hover:bg-rose-50 transition" role="menuitem">
+              <span>📝</span> <span>Mock Exam</span>
+            </button>
+            <button id="btn-formulas-nav" onclick="App.closeNavMenu(); FormulasModule.openModal()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-amber-800 hover:bg-amber-50 transition" role="menuitem">
+              <span>📐</span> <span>Formulas</span>
+            </button>
+            <button id="btn-units-nav" onclick="App.closeNavMenu(); UnitsModule.openModal()" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-indigo-800 hover:bg-indigo-50 transition" role="menuitem">
+              <span>📏</span> <span>Units</span>
+            </button>
+          </div>
         </div>
         <div id="auth-container" class="flex items-center shrink-0">
           <button id="btn-login" onclick="StorageModule.signInWithGoogle()" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1 transition shadow-xs whitespace-nowrap shrink-0">
@@ -643,14 +634,14 @@
   <script src="visuals.js?v=3" defer></script>
   <script src="handwriting.js?v=2" defer></script>
   <script src="core.js?v=1" defer></script>
-  <script src="theme.js?v=3" defer></script>
-  <script src="math-input.js?v=1" defer></script>
+  <script src="theme.js?v=4" defer></script>
+  <script src="math-input.js?v=2" defer></script>
   <script src="grading.js?v=2" defer></script>
   <script src="mastery.js?v=2" defer></script>
   <script src="dashboard.js?v=1" defer></script>
   <script src="exam.js?v=2" defer></script>
   <script src="calculator.js?v=1" defer></script>
-  <script src="app.js?v=21" defer></script>
+  <script src="app.js?v=22" defer></script>
 
   <script>
     if ('serviceWorker' in navigator) {

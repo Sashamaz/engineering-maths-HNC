@@ -59,7 +59,7 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
   check('App loaded', !!App);
   check('CalculatorModule exposed on App', !!Calc && typeof Calc.open === 'function');
   check('App.openCalculator exposed', typeof App.openCalculator === 'function');
-  check('header calculator button exists', !!$('btn-calculator-nav'));
+  check('header has no calculator button (it is contextual now)', !$('btn-calculator-nav'));
   check('calculator script tag present', [...doc.querySelectorAll('script')].some((s) => (s.src || '').includes('calculator.js?v=1')));
 
   // ---- unit: evaluate (same parser as grading) ----
@@ -156,6 +156,7 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
   await sleep(1200);
   let spec = App.getCurrentAnswerSpec();
   check('practice spec is single_numeric', spec && spec.type === 'single_numeric', spec ? spec.type : 'no spec');
+  check('calculator button appears beside the practice answer', !!$('quiz-ans-calc-btn'));
   if (spec && spec.type === 'single_numeric') {
     setAnswer('quiz-ans-val', '12');
     App.openCalculator();
@@ -193,13 +194,13 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
   await sleep(150);
   const panelLight = doc.querySelector('#calculator-drawer > div');
   check('drawer uses light theme classes', panelLight && panelLight.className.includes('bg-white'), panelLight ? panelLight.className : '');
-  check('header calculator button has light classes', $('btn-calculator-nav') && $('btn-calculator-nav').className.includes('bg-teal-50'), $('btn-calculator-nav') ? $('btn-calculator-nav').className : '');
+  check('answer-bar calculator button has light classes', $('quiz-ans-calc-btn') && $('quiz-ans-calc-btn').className.includes('bg-teal-50'), $('quiz-ans-calc-btn') ? $('quiz-ans-calc-btn').className : 'missing');
   App.toggleTheme();
   await sleep(400);
   check('drawer stays open across a theme toggle', Calc.isOpen() && !!$('calculator-drawer'));
   const panelDark = doc.querySelector('#calculator-drawer > div');
   check('drawer re-themes to classic dark', panelDark && panelDark.className.includes('bg-[#1b2637]'), panelDark ? panelDark.className : '');
-  check('header calculator button re-themes to dark', $('btn-calculator-nav') && $('btn-calculator-nav').className.includes('text-teal-300'), $('btn-calculator-nav') ? $('btn-calculator-nav').className : '');
+  check('answer-bar calculator button re-themes to dark', $('quiz-ans-calc-btn') && $('quiz-ans-calc-btn').className.includes('text-teal-200'), $('quiz-ans-calc-btn') ? $('quiz-ans-calc-btn').className : 'missing');
   // Expression survives the theme toggle rebuild.
   check('expression survives theme toggle', Calc.getExpression() === '2+3', Calc.getExpression());
   App.closeCalculator();
@@ -213,7 +214,7 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
   App.startMockExam();
   await sleep(600);
   check('exam is active', window.EngMaths.shared.examState.active === true);
-  check('calculator button is not locked during the exam', $('btn-calculator-nav') && !$('btn-calculator-nav').classList.contains('opacity-50'));
+  check('calculator button appears beside the exam answer and is not locked', $('exam-ans-calc-btn') && !$('exam-ans-calc-btn').classList.contains('opacity-50'), $('exam-ans-calc-btn') ? $('exam-ans-calc-btn').className : 'missing');
   spec = App.getCurrentAnswerSpec();
   const examIndexBefore = window.EngMaths.shared.examState.currentIndex;
   const examFieldIds = ['exam-ans-val', 'exam-ans-part-0', 'exam-ans-mag', 'exam-ans-text'];

@@ -36,6 +36,9 @@ const App = (function (E) {
   E.confirmAbandonExam = confirmAbandonExam;
   E.showTopicList = showTopicList;
   E.filterCurriculum = filterCurriculum;
+  E.toggleModule = toggleModule;
+  E.toggleNavMenu = toggleNavMenu;
+  E.closeNavMenu = closeNavMenu;
   E.populateQuickTopicDropdown = populateQuickTopicDropdown;
   E.resumeSavedTopic = resumeSavedTopic;
   E.selectTopicById = selectTopicById;
@@ -546,13 +549,13 @@ const App = (function (E) {
 
     if (examBtn) {
       if (locked) {
-        examBtn.innerHTML = `<span>⏱️</span> <span class="hidden sm:inline">Exam Active</span>`;
-        examBtn.className = 'bg-rose-600 text-white border border-rose-400 text-xs px-2.5 py-2 rounded-lg font-bold flex items-center gap-1.5 shadow animate-pulse';
+        examBtn.innerHTML = `<span>⏱️</span> <span>Exam Active</span>`;
+        examBtn.className = 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold bg-rose-600 text-white shadow animate-pulse';
       } else {
-        examBtn.innerHTML = `<span>📝</span> <span class="hidden sm:inline">Mock Exam</span>`;
+        examBtn.innerHTML = `<span>📝</span> <span>Mock Exam</span>`;
         examBtn.className = light
-          ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition'
-          : 'bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition';
+          ? 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-rose-800 hover:bg-rose-50 transition'
+          : 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-rose-300 hover:bg-slate-700/60 transition';
       }
     }
 
@@ -682,6 +685,18 @@ const App = (function (E) {
       return;
     }
 
+    // Collapsible modules: only one module is open at a time. While a
+    // search is active every module with matches shows its matching topics;
+    // otherwise the open module is the Last Worked On module, or the first
+    // visible module when there is no last-worked-on yet. Tapping a title
+    // toggles the open module in the DOM only (toggleModule); each fresh
+    // render derives it from last-worked-on again, so nothing is persisted.
+    const openModuleId = searching
+      ? null
+      : (lastModuleId && filteredMods.some(({ mod }) => mod.moduleId === lastModuleId)
+        ? lastModuleId
+        : (filteredMods.length ? filteredMods[0].mod.moduleId : null));
+
     container.innerHTML = filteredMods.map(({ mod, topics }) => {
       const isLastModule = (mod.moduleId === lastModuleId);
       const modContainerClass = isLastModule ? t.moduleLastCard : t.moduleNormalCard;
@@ -691,22 +706,25 @@ const App = (function (E) {
       const lessonCountLabel = searching
         ? `${topics.length} of ${mod.topics.length} lessons matching`
         : `${mod.topics.length} Individual Lessons`;
+      const isOpen = searching || mod.moduleId === openModuleId;
 
       return `
-        <div class="${modContainerClass}">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b ${t.divider} pb-3">
-            <div>
+        <div class="${modContainerClass}" data-module-id="${mod.moduleId}">
+          <div data-module-header onclick="App.toggleModule('${mod.moduleId}')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); App.toggleModule('${mod.moduleId}'); }" role="button" tabindex="0" aria-expanded="${isOpen ? 'true' : 'false'}" class="flex items-center justify-between gap-2 border-b ${t.divider} pb-3 cursor-pointer">
+            <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2 mb-1">
                 <span class="text-[10px] px-2.5 py-0.5 rounded font-bold uppercase tracking-wider ${mod.badgeClass}">${mod.levelLabel}</span>
                 ${lastWorkedBadge}
                 <span class="text-xs ${t.textSubtle} font-mono">${lessonCountLabel}</span>
               </div>
-              <h3 class="text-lg font-extrabold ${t.textHeading}">${mod.moduleTitle}</h3>
-              <p class="text-xs ${t.textMuted} mt-0.5">${mod.moduleDesc}</p>
+              <h3 class="text-lg font-extrabold ${t.textHeading} truncate">${mod.moduleTitle}</h3>
             </div>
+            <span class="module-chevron shrink-0 text-lg ${t.textMuted}" aria-hidden="true">${isOpen ? '▼' : '▶'}</span>
           </div>
 
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="module-topics ${isOpen ? '' : 'hidden'} pt-3">
+            <p class="text-xs ${t.textMuted} mb-3">${mod.moduleDesc}</p>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             ${topics.map(topic => {
               const isLastTopic = (topic.id === S.state.currentTopicId);
               return `
@@ -729,12 +747,57 @@ const App = (function (E) {
                 </div>
               `;
             }).join('')}
+            </div>
           </div>
         </div>
       `;
     }).join('');
 
     renderMath(container);
+  }
+
+  // ---- Collapsible module cards (accordion, one open at a time) ----
+  // Tapping a collapsed module title expands it and collapses the one
+  // that was open. Tapping the open module leaves it open: there is
+  // always exactly one open module. This only touches the DOM; the next
+  // filterCurriculum render derives the open module from last-worked-on.
+  function toggleModule(moduleId) {
+    const container = document.getElementById('modules-container');
+    if (!container) return;
+    const cards = [...container.querySelectorAll('[data-module-id]')];
+    const target = cards.find((c) => c.dataset.moduleId === moduleId);
+    if (!target) return;
+    const targetBody = target.querySelector('.module-topics');
+    if (!targetBody || !targetBody.classList.contains('hidden')) return;
+    cards.forEach((card) => {
+      const body = card.querySelector('.module-topics');
+      const chevron = card.querySelector('.module-chevron');
+      const header = card.querySelector('[data-module-header]');
+      const open = card === target;
+      if (body) body.classList.toggle('hidden', !open);
+      if (chevron) chevron.textContent = open ? '▼' : '▶';
+      if (header) header.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+
+  // ---- Header burger menu ----
+  // The five secondary nav actions live in a dropdown under the burger
+  // button. The menu closes on outside tap, on Escape, and after an item
+  // is chosen (each item calls closeNavMenu() first in its onclick).
+  function toggleNavMenu() {
+    const menu = document.getElementById('nav-menu');
+    if (!menu) return;
+    const willOpen = menu.classList.contains('hidden');
+    menu.classList.toggle('hidden', !willOpen);
+    const btn = document.getElementById('btn-nav-menu');
+    if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  }
+
+  function closeNavMenu() {
+    const menu = document.getElementById('nav-menu');
+    if (menu) menu.classList.add('hidden');
+    const btn = document.getElementById('btn-nav-menu');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
   }
 
   function populateQuickTopicDropdown() {
@@ -1238,6 +1301,16 @@ const App = (function (E) {
     filterCurriculum(S.state.currentFilter);
     E.updateResumeButton();
 
+    // Burger menu: close on outside tap or Escape (registered once).
+    document.addEventListener('click', (event) => {
+      const menu = document.getElementById('nav-menu');
+      if (!menu || menu.classList.contains('hidden')) return;
+      if (!event.target || !event.target.closest || !event.target.closest('#nav-menu-wrap')) closeNavMenu();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeNavMenu();
+    });
+
     // Always land on the home directory page on load
     showTopicList();
 
@@ -1264,6 +1337,9 @@ const App = (function (E) {
   return {
     showTopicList,
     filterCurriculum,
+    toggleModule,
+    toggleNavMenu,
+    closeNavMenu,
     setSearchQuery,
     clearSearch,
     getSearchQuery: () => searchQuery,

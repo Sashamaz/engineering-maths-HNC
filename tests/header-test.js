@@ -1,7 +1,9 @@
-// Header tidy-up regression test: the directory hero card no longer carries
-// Mock Exam / Spaced Learning buttons (they live in the header only), the
-// header is a single non-wrapping line with a horizontally scrolling nav
-// cluster, and the title keeps its truncation in both themes.
+// Header burger-menu regression test: the directory hero card no longer
+// carries Mock Exam / Spaced Learning buttons, the header keeps only the
+// theme toggle, score pill, burger button and sign-in visible (the five
+// secondary actions live in the dropdown), the header calculator button
+// is gone (the calculator is contextual now), and the title still
+// truncates on one line in both themes.
 const { JSDOM, VirtualConsole } = require('jsdom');
 
 let failures = [];
@@ -42,27 +44,41 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
     window.document.fonts = { ready: Promise.resolve(), status: 'loaded', add() {}, delete() {}, clear() {}, check: () => true, load: () => Promise.resolve([]), addEventListener() {}, removeEventListener() {} };
   }
   const hasAll = (el, classes) => el && classes.every((c) => el.classList.contains(c));
-  const HEADER_BTNS = ['btn-theme-toggle', 'btn-spaced-nav', 'btn-progress-nav', 'btn-mock-exam', 'btn-formulas-nav', 'btn-units-nav', 'btn-calculator-nav', 'btn-login'];
+  const MENU_ITEMS = ['btn-spaced-nav', 'btn-progress-nav', 'btn-mock-exam', 'btn-formulas-nav', 'btn-units-nav'];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // 1. The duplicate hero buttons are gone; Resume stays.
   check('hero Mock Exam button removed', $('dir-btn-exam') === null);
   check('hero Spaced Learning button removed', $('dir-btn-spaced') === null);
   check('Resume button still present', $('resume-btn') !== null);
 
-  // 2. The nav cluster scrolls horizontally instead of wrapping.
-  const nav = $('header-nav-scroll');
-  check('nav cluster exists with id header-nav-scroll', nav !== null);
-  check('nav cluster is a non-wrapping horizontal scroller',
-    hasAll(nav, ['flex-nowrap', 'overflow-x-auto']));
-  check('nav cluster has no wrapping', nav && !nav.classList.contains('flex-wrap'));
-  HEADER_BTNS.forEach((id) => {
-    check(`header button ${id} is nowrap + shrink-0`,
-      hasAll($(id), ['whitespace-nowrap', 'shrink-0']), $(id) ? $(id).className : 'missing');
+  // 2. The scrolling nav is gone; the burger menu holds the five items.
+  check('scrolling nav cluster removed', $('header-nav-scroll') === null);
+  check('header calculator button removed', $('btn-calculator-nav') === null);
+  const burger = $('btn-nav-menu');
+  check('burger button exists', burger !== null);
+  check('burger has menu aria attributes',
+    burger && burger.getAttribute('aria-controls') === 'nav-menu' && burger.getAttribute('aria-expanded') === 'false',
+    burger ? burger.outerHTML.slice(0, 200) : 'missing');
+  check('burger shows the three-line symbol', burger && burger.textContent.includes('☰'));
+  const menu = $('nav-menu');
+  check('dropdown menu exists and starts hidden', menu !== null && menu.classList.contains('hidden'));
+  MENU_ITEMS.forEach((id) => {
+    check(`menu item ${id} lives inside the dropdown`,
+      $(id) !== null && menu.contains($(id)), $(id) ? 'outside the menu' : 'missing');
+    check(`menu item ${id} is a full-width row`,
+      hasAll($(id), ['w-full']), $(id) ? $(id).className : 'missing');
   });
+  check('theme toggle is outside the menu (always visible)',
+    $('btn-theme-toggle') !== null && !menu.contains($('btn-theme-toggle')));
+  check('score pill is outside the menu (always visible)',
+    $('header-score-pill') !== null && !menu.contains($('header-score-pill')));
+  check('sign-in is outside the menu (always visible)',
+    $('btn-login') !== null && !menu.contains($('btn-login')) && $('auth-container') !== null && !menu.contains($('auth-container')));
+  check('theme toggle is nowrap + shrink-0',
+    hasAll($('btn-theme-toggle'), ['whitespace-nowrap', 'shrink-0']));
   check('score pill is nowrap + shrink-0',
     hasAll($('header-score-pill'), ['whitespace-nowrap', 'shrink-0']));
-  check('auth container is shrink-0',
-    $('auth-container') && $('auth-container').classList.contains('shrink-0'));
 
   // 3. Title block truncates on one line.
   check('header title truncates on one line',
@@ -73,39 +89,58 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
   check('header inner container does not wrap',
     doc.querySelector('#app-header > div').classList.contains('flex-nowrap'));
 
-  // 4. Header buttons still open Mock Exam setup and Spaced Learning.
+  // 4. Menu opens, closes on burger tap, outside tap and Escape.
+  burger.click();
+  check('burger opens the menu',
+    !menu.classList.contains('hidden') && burger.getAttribute('aria-expanded') === 'true');
+  burger.click();
+  check('burger tap again closes the menu',
+    menu.classList.contains('hidden') && burger.getAttribute('aria-expanded') === 'false');
+  burger.click();
+  doc.body.click();
+  check('outside tap closes the menu', menu.classList.contains('hidden'));
+  burger.click();
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check('Escape closes the menu', menu.classList.contains('hidden'));
+
+  // 5. Choosing a menu item closes the menu and opens its view.
+  burger.click();
+  $('btn-progress-nav').click();
+  check('choosing Progress closes the menu', menu.classList.contains('hidden'));
+  check('Progress opens from the menu', !$('view-progress').classList.contains('hidden'));
+  App.showTopicList();
+  burger.click();
   $('btn-mock-exam').click();
-  check('header Mock Exam button opens exam setup',
-    !$('view-exam').classList.contains('hidden'));
+  check('choosing Mock Exam closes the menu', menu.classList.contains('hidden'));
+  check('Mock Exam setup opens from the menu', !$('view-exam').classList.contains('hidden'));
   App.showTopicList();
+  burger.click();
   $('btn-spaced-nav').click();
-  check('header Spaced Learning button opens spaced view',
-    !$('view-spaced').classList.contains('hidden'));
+  check('choosing Spaced Learning closes the menu', menu.classList.contains('hidden'));
+  check('Spaced Learning opens from the menu', !$('view-spaced').classList.contains('hidden'));
   App.showTopicList();
-  check('back on topic list after header navigation',
+  check('back on topic list after menu navigation',
     !$('view-topic-list').classList.contains('hidden'));
 
-  // 5. Theme toggle keeps the nowrap/truncate classes in both themes.
+  // 6. Theme toggle keeps the menu classes in both themes, and an open
+  // menu stays open across the toggle.
+  burger.click();
   App.toggleTheme();
   check('classic theme applied', doc.documentElement.dataset.theme === 'classic');
+  check('menu stays open across a theme toggle', !menu.classList.contains('hidden'));
   check('title still truncates in classic theme',
     hasAll($('header-title'), ['truncate', 'whitespace-nowrap']));
-  check('subtitle still truncates in classic theme',
-    hasAll($('header-subtitle'), ['truncate', 'whitespace-nowrap']));
-  HEADER_BTNS.forEach((id) => {
-    check(`header button ${id} still nowrap + shrink-0 in classic theme`,
-      hasAll($(id), ['whitespace-nowrap', 'shrink-0']), $(id) ? $(id).className : 'missing');
+  MENU_ITEMS.forEach((id) => {
+    check(`menu item ${id} still a full-width row in classic theme`,
+      hasAll($(id), ['w-full']), $(id) ? $(id).className : 'missing');
   });
   App.toggleTheme();
   check('light theme restored', doc.documentElement.dataset.theme === 'light');
-  check('title still truncates after toggle back',
-    hasAll($('header-title'), ['truncate', 'whitespace-nowrap']));
-  HEADER_BTNS.forEach((id) => {
-    check(`header button ${id} still nowrap + shrink-0 in light theme`,
-      hasAll($(id), ['whitespace-nowrap', 'shrink-0']), $(id) ? $(id).className : 'missing');
-  });
+  check('menu still open after toggle back', !menu.classList.contains('hidden'));
+  App.closeNavMenu();
+  check('menu closes via App.closeNavMenu()', menu.classList.contains('hidden'));
 
-  // 6. Resume button still works.
+  // 7. Resume button still works.
   App.selectTopicById('0.1', true);
   check('lesson view opens', !$('view-lesson').classList.contains('hidden'));
   check('Resume button shown after visiting a lesson',

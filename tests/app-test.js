@@ -66,7 +66,7 @@ const MATHLIVE_JSDOM_ERROR = "Cannot read properties of null (reading 'addEventL
     && typeof EngMaths.showMockExamSetup === 'function'
     && typeof EngMaths.MathInputComponent === 'object');
   const scriptSrcs = [...doc.querySelectorAll('script[src]')].map((s) => s.getAttribute('src'));
-  const expectedOrder = ['core.js?v=1', 'theme.js?v=3', 'math-input.js?v=1', 'grading.js?v=2', 'mastery.js?v=2', 'dashboard.js?v=1', 'exam.js?v=2', 'calculator.js?v=1', 'app.js?v=21'];
+  const expectedOrder = ['core.js?v=1', 'theme.js?v=4', 'math-input.js?v=2', 'grading.js?v=2', 'mastery.js?v=2', 'dashboard.js?v=1', 'exam.js?v=2', 'calculator.js?v=1', 'app.js?v=22'];
   check('split module scripts present in order',
     expectedOrder.every((f, i) => scriptSrcs.indexOf(f) === scriptSrcs.indexOf(expectedOrder[0]) + i),
     scriptSrcs.join(', '));

@@ -176,47 +176,57 @@
     if (spacedNav) {
       const isLocked = S.examState.active;
       spacedNav.className = light
-        ? `bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative whitespace-nowrap shrink-0${isLocked ? ' opacity-50' : ''}`
-        : `bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition relative whitespace-nowrap shrink-0${isLocked ? ' opacity-50' : ''}`;
+        ? `w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-emerald-800 hover:bg-emerald-50 transition relative${isLocked ? ' opacity-50' : ''}`
+        : `w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-emerald-300 hover:bg-slate-700/60 transition relative${isLocked ? ' opacity-50' : ''}`;
     }
 
     const progressNav = document.getElementById('btn-progress-nav');
     if (progressNav) {
       const isLocked = S.examState.active;
       progressNav.className = light
-        ? `bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0${isLocked ? ' opacity-50' : ''}`
-        : `bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0${isLocked ? ' opacity-50' : ''}`;
+        ? `w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-sky-800 hover:bg-sky-50 transition${isLocked ? ' opacity-50' : ''}`
+        : `w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-sky-300 hover:bg-slate-700/60 transition${isLocked ? ' opacity-50' : ''}`;
     }
 
     if (!S.examState.active) {
       const examNav = document.getElementById('btn-mock-exam');
       if (examNav) {
         examNav.className = light
-          ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0'
-          : 'bg-slate-800 hover:bg-slate-700 text-rose-300 border border-rose-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0';
+          ? 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-rose-800 hover:bg-rose-50 transition'
+          : 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-rose-300 hover:bg-slate-700/60 transition';
       }
     }
 
     const formNav = document.getElementById('btn-formulas-nav');
     if (formNav) {
       formNav.className = light
-        ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0'
-        : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0';
+        ? 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-amber-800 hover:bg-amber-50 transition'
+        : 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-amber-300 hover:bg-slate-700/60 transition';
     }
 
     const unitsNav = document.getElementById('btn-units-nav');
     if (unitsNav) {
       unitsNav.className = light
-        ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0'
-        : 'bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0';
+        ? 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-indigo-800 hover:bg-indigo-50 transition'
+        : 'w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-semibold text-indigo-300 hover:bg-slate-700/60 transition';
     }
 
-    // Calculator: always available, including during an active Mock Exam.
-    const calcNav = document.getElementById('btn-calculator-nav');
-    if (calcNav) {
-      calcNav.className = light
-        ? 'bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0'
-        : 'bg-slate-800 hover:bg-slate-700 text-teal-300 border border-teal-500/30 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1 transition whitespace-nowrap shrink-0';
+    // Burger button and dropdown menu. The menu's hidden state is
+    // preserved across theme applications, like the search clear button.
+    const navMenuBtn = document.getElementById('btn-nav-menu');
+    if (navMenuBtn) {
+      navMenuBtn.className = light
+        ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-base leading-none px-2.5 py-2 rounded-lg font-bold flex items-center justify-center transition whitespace-nowrap shrink-0'
+        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-base leading-none px-2.5 py-2 rounded-lg font-bold flex items-center justify-center transition whitespace-nowrap shrink-0';
+    }
+
+    const navMenu = document.getElementById('nav-menu');
+    if (navMenu) {
+      const menuHidden = navMenu.classList.contains('hidden');
+      navMenu.className = light
+        ? 'absolute right-0 top-full mt-2 w-60 rounded-xl border border-slate-200 bg-white shadow-lg z-50 overflow-hidden divide-y divide-slate-100'
+        : 'absolute right-0 top-full mt-2 w-60 rounded-xl border border-slate-700 bg-slate-800 shadow-lg z-50 overflow-hidden divide-y divide-slate-700/60';
+      if (menuHidden) navMenu.classList.add('hidden');
     }
 
     const scorePill = document.getElementById('header-score-pill');
