@@ -106,18 +106,18 @@ const req = (url, mode) => ({ method: 'GET', mode: mode || 'same-origin', url })
   // ---- INSTALL ----
   await fire('install', {});
   check('install calls skipWaiting', skipWaitingCalled);
-  const staticCache = await cachesStub.open('eng-maths-v19-static');
+  const staticCache = await cachesStub.open('eng-maths-v20-static');
   const precached = [...staticCache.store.keys()];
   const localPrecached = precached.filter((u) => u.startsWith(APP_BASE));
   const cdnPrecached = precached.filter((u) => !u.startsWith(APP_BASE));
   check('install precaches all 21 local URLs', localPrecached.length === 21, 'got ' + localPrecached.length);
   check('install keeps CDN assets out of the static cache', cdnPrecached.length === 0, 'got ' + cdnPrecached.length);
-  const runtimePrecached = [...(await cachesStub.open('eng-maths-v19-runtime')).store.keys()];
+  const runtimePrecached = [...(await cachesStub.open('eng-maths-v20-runtime')).store.keys()];
   check('install precaches all 9 CDN URLs into the runtime cache', runtimePrecached.length === 9, 'got ' + runtimePrecached.length);
   check('runtime cache includes MathLive', runtimePrecached.some((u) => u.includes('mathlive.min.js')) && runtimePrecached.some((u) => u.includes('mathlive-fonts.css')));
   check('install precaches icons', precached.some((u) => u.endsWith('Lighting_Low.png')) && precached.some((u) => u.endsWith('Lighting_High.png')));
   check('install precaches app.js?v=22', precached.some((u) => u.endsWith('app.js?v=22')));
-  check('install precaches split modules', ['core.js?v=1', 'theme.js?v=4', 'math-input.js?v=2', 'grading.js?v=2', 'mastery.js?v=2', 'dashboard.js?v=1', 'exam.js?v=2', 'calculator.js?v=1'].every((f) => precached.some((u) => u.endsWith(f))), 'missing module in precache');
+  check('install precaches split modules', ['core.js?v=1', 'theme.js?v=5', 'math-input.js?v=2', 'grading.js?v=2', 'mastery.js?v=2', 'dashboard.js?v=1', 'exam.js?v=2', 'calculator.js?v=1'].every((f) => precached.some((u) => u.endsWith(f))), 'missing module in precache');
   check('install precaches handwriting.js?v=2', precached.some((u) => u.endsWith('handwriting.js?v=2')));
   check('install precaches visuals.js?v=3', precached.some((u) => u.endsWith('visuals.js?v=3')));
   check('install precaches manifest.json', precached.some((u) => u.endsWith('manifest.json')));
@@ -126,7 +126,7 @@ const req = (url, mode) => ({ method: 'GET', mode: mode || 'same-origin', url })
   // ---- ACTIVATE ----
   await fire('activate', {});
   check('activate deletes stale cache', !(await cachesStub.keys()).includes('eng-maths-v7-static'));
-  check('activate keeps new caches', (await cachesStub.keys()).includes('eng-maths-v19-static'));
+  check('activate keeps new caches', (await cachesStub.keys()).includes('eng-maths-v20-static'));
   check('activate claims clients', clientsClaimCalled);
 
   // ---- FETCH: Firebase bypass ----
@@ -162,7 +162,7 @@ const req = (url, mode) => ({ method: 'GET', mode: mode || 'same-origin', url })
   networkBodies.set('https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/fonts/KaTeX_Main-Regular.woff2', 'fake-woff2');
   res = await fire('fetch', { request: req('https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/fonts/KaTeX_Main-Regular.woff2', 'cors') });
   check('font fetched online', res && (await res.text()) === 'fake-woff2');
-  const runtimeCache = await cachesStub.open('eng-maths-v19-runtime');
+  const runtimeCache = await cachesStub.open('eng-maths-v20-runtime');
   check('font cached in runtime cache', (await runtimeCache.match('https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/fonts/KaTeX_Main-Regular.woff2')) !== undefined);
 
   // ---- FETCH: POST ignored ----

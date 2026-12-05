@@ -154,8 +154,8 @@
     const header = document.getElementById('app-header');
     if (header) {
       header.className = light
-        ? 'bg-white/95 backdrop-blur border-b border-slate-200 p-3 sm:p-4 sticky top-0 z-50 shadow-sm transition-colors'
-        : 'bg-slate-900 border-b border-slate-800 p-3 sm:p-4 sticky top-0 z-50 shadow-lg transition-colors';
+        ? 'bg-white/95 backdrop-blur border-b border-slate-200 p-2.5 sm:p-4 sticky top-0 z-50 shadow-sm transition-colors'
+        : 'bg-slate-900 border-b border-slate-800 p-2.5 sm:p-4 sticky top-0 z-50 shadow-lg transition-colors';
     }
 
     const hTitle = document.getElementById('header-title');
@@ -167,9 +167,11 @@
 
     const hSub = document.getElementById('header-subtitle');
     if (hSub) {
+      // Hidden on small screens so the phone top bar is a single short row;
+      // the full subtitle returns from the sm breakpoint up (desktop unchanged).
       hSub.className = light
-        ? 'text-[11px] sm:text-xs text-indigo-600 font-medium truncate whitespace-nowrap'
-        : 'text-[11px] sm:text-xs text-indigo-400 font-medium truncate whitespace-nowrap';
+        ? 'text-[11px] sm:text-xs text-indigo-600 font-medium truncate whitespace-nowrap hidden sm:block'
+        : 'text-[11px] sm:text-xs text-indigo-400 font-medium truncate whitespace-nowrap hidden sm:block';
     }
 
     const spacedNav = document.getElementById('btn-spaced-nav');
@@ -216,8 +218,8 @@
     const navMenuBtn = document.getElementById('btn-nav-menu');
     if (navMenuBtn) {
       navMenuBtn.className = light
-        ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-base leading-none px-2.5 py-2 rounded-lg font-bold flex items-center justify-center transition whitespace-nowrap shrink-0'
-        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-base leading-none px-2.5 py-2 rounded-lg font-bold flex items-center justify-center transition whitespace-nowrap shrink-0';
+        ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-base leading-none px-2 sm:px-2.5 py-2 rounded-lg font-bold flex items-center justify-center transition whitespace-nowrap shrink-0'
+        : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-base leading-none px-2 sm:px-2.5 py-2 rounded-lg font-bold flex items-center justify-center transition whitespace-nowrap shrink-0';
     }
 
     const navMenu = document.getElementById('nav-menu');
@@ -232,13 +234,23 @@
     const scorePill = document.getElementById('header-score-pill');
     if (scorePill) {
       scorePill.className = light
-        ? 'bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs flex items-center space-x-1 whitespace-nowrap shrink-0'
-        : 'bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700 text-xs flex items-center space-x-1 whitespace-nowrap shrink-0';
+        ? 'bg-slate-100 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border border-slate-200 text-xs flex items-center space-x-1 whitespace-nowrap shrink-0'
+        : 'bg-slate-800 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border border-slate-700 text-xs flex items-center space-x-1 whitespace-nowrap shrink-0';
     }
 
     const scoreDisp = document.getElementById('score-display');
     if (scoreDisp) {
       scoreDisp.className = light ? 'text-emerald-600 font-bold' : 'text-emerald-400 font-bold';
+    }
+
+    // Log-out button: the avatar and the full "Log out" label sit side by
+    // side and neither may shrink or wrap, in either theme, so the picture
+    // can never cover part of the word.
+    const logoutBtn = document.getElementById('btn-logout');
+    if (logoutBtn) {
+      logoutBtn.className = light
+        ? 'text-[11px] sm:text-xs text-slate-500 hover:text-red-600 transition whitespace-nowrap shrink-0'
+        : 'text-[11px] sm:text-xs text-slate-400 hover:text-red-400 transition whitespace-nowrap shrink-0';
     }
 
     // Directory Hero Card
@@ -402,11 +414,11 @@
 
     if (isLightTheme()) {
       btn.innerHTML = `<span>☀️</span> <span class="hidden lg:inline">Light</span>`;
-      btn.className = 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-2xs whitespace-nowrap shrink-0';
+      btn.className = 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs px-2 sm:px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition shadow-2xs whitespace-nowrap shrink-0';
       btn.title = 'Active: Light Theme (Click to switch to Classic Dark)';
     } else {
       btn.innerHTML = `<span>🌙</span> <span class="hidden lg:inline">Dark</span>`;
-      btn.className = 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0';
+      btn.className = 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs px-2 sm:px-2.5 py-2 rounded-lg font-semibold flex items-center gap-1.5 transition whitespace-nowrap shrink-0';
       btn.title = 'Active: Classic Dark Theme (Click to switch to Light Theme)';
     }
   }
